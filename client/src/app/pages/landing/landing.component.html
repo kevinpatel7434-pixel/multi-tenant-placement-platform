@@ -1,0 +1,105 @@
+<div class="land">
+    <header class="land-top">
+        <a class="land-brand" routerLink="/">
+            <span class="brand-mark">CPP</span>
+            <span class="land-brand-text">Campus Placement<span class="brand-sub">Skill tests, drives and offers</span></span>
+        </a>
+        <nav class="land-nav" aria-label="Sections">
+            <a routerLink="/platform">Platform</a>
+            <a routerLink="/roles">Roles</a>
+            <a routerLink="/pipeline">Pipeline</a>
+            <a routerLink="/plans">Plans</a>
+            <a routerLink="/faq">FAQ</a>
+        </nav>
+        <div class="land-top-right">
+            <button type="button" class="btn ghost sm land-theme" (click)="theme.toggle()" [attr.aria-label]="theme.theme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'">{{ theme.theme() === 'dark' ? 'Light' : 'Dark' }}</button>
+            <a class="btn ghost sm" routerLink="/login">Sign in</a>
+            <a class="btn sm" routerLink="/register">Create account</a>
+        </div>
+    </header>
+
+    <section class="land-hero" #heroSection>
+        <div class="land-hero-scene" aria-hidden="true">
+            @if (staticHero()) {
+                <svg class="land-hero-svg" viewBox="0 0 1200 620" preserveAspectRatio="xMidYMid slice" focusable="false">
+                    <defs>
+                        <pattern id="landGrid" width="46" height="46" patternUnits="userSpaceOnUse">
+                            <path d="M46 0H0V46" fill="none" stroke="currentColor" stroke-width="1" opacity="0.14" />
+                        </pattern>
+                    </defs>
+                    <rect width="1200" height="620" fill="url(#landGrid)" />
+                </svg>
+            } @else {
+                <canvas #heroCanvas class="land-hero-canvas"></canvas>
+            }
+        </div>
+
+        <div class="land-hero-inner">
+            <p class="land-eyebrow">Campus placement, end to end</p>
+            <h1 class="land-h1"><span class="h1-a">Multiple colleges.</span><span class="h1-b"> Multiple roles.</span> <span class="h1-c">One hiring pipeline.</span></h1>
+            <p class="land-lede">Students prove a skill, the placement cell runs the drive, and recruiters see a shortlist they can trust.</p>
+            <div class="land-cta">
+                <a class="btn" routerLink="/register">Create an account</a>
+                <a class="btn ghost" routerLink="/login">Sign in</a>
+            </div>
+            <p class="land-note">Escrow and plan payments in this build are simulated. No money moves.</p>
+        </div>
+        <div class="land-firstrun">
+            <!-- Sample data on purpose. This page is public and must never render a real
+                 student's name or record. Keep these five cards hardcoded; if the page ever
+                 needs live proof, only aggregate counts (students placed, drives run,
+                 colleges on the platform) may come from the API, never names. -->
+            <div class="land-run-cards" aria-label="Five sample candidate records">
+                    <div class="land-run-card"><span class="land-run-avatar">IP</span><span class="land-run-who"><b>Ishita Patel</b><em>Backend Engineer</em></span><span class="land-strip-chip">Technical</span></div>
+                    <div class="land-run-card"><span class="land-run-avatar">RD</span><span class="land-run-who"><b>Rohan Desai</b><em>Data Analyst</em></span><span class="land-strip-chip">Shortlisted</span></div>
+                    <div class="land-run-card"><span class="land-run-avatar">DS</span><span class="land-run-who"><b>Diya Shah</b><em>QA Engineer</em></span><span class="land-strip-chip">Offer extended</span></div>
+                    <div class="land-run-card"><span class="land-run-avatar">AM</span><span class="land-run-who"><b>Aarav Mehta</b><em>Frontend Developer</em></span><span class="land-strip-chip">Aptitude test</span></div>
+                    <div class="land-run-card"><span class="land-run-avatar">MT</span><span class="land-run-who"><b>Meera Trivedi</b><em>Business Analyst</em></span><span class="land-strip-chip">Applied</span></div>
+            </div>
+            <div class="land-run-facts">
+                <div class="land-run-fact">
+                    <p class="land-run-label">Already on the platform</p>
+                    <div class="land-strip-search">
+                        <input
+                            class="input"
+                            type="search"
+                            placeholder="Find a college: name, code or city"
+                            aria-label="Find a college by name, code or city"
+                            [value]="stripQuery()"
+                            (input)="onStripSearch($event)" />
+                        @if (stripQuery()) { <button type="button" class="btn ghost sm" (click)="clearStripSearch()">Clear</button> }
+                    </div>
+                    <div class="land-run-marks">
+                        @for (c of stripMatches(); track c.id) {
+                            <span class="land-strip-chip" [title]="c.name + (c.city ? ' · ' + c.city : '')">
+                                @if (c.logoUrl) {
+                                    <img class="land-run-logo" [src]="c.logoUrl" [alt]="c.name + ' logo'" />
+                                } @else {
+                                    <span class="land-run-code">{{ c.logoText || c.name.slice(0, 3).toUpperCase() }}</span>
+                                }
+                                @if (stripQuery()) { <em>{{ c.name }}</em> }
+                            </span>
+                        } @empty {
+                            @if (stripQuery()) {
+                                <span class="tiny muted">No college matches "{{ stripQuery() }}".</span>
+                            } @else {
+                                <span>TIT</span><span>NCE</span><span>DID</span><span>SIC</span><span>RPT</span>
+                            }
+                        }
+                    </div>
+                </div>
+                <div class="land-run-fact">
+                    <p class="land-run-label">One gate in the pipeline</p>
+                    <div class="land-run-flow"><span>Applied</span><i></i><span class="gate">Aptitude</span><i></i><span>Offer</span></div>
+                </div>
+                <div class="land-run-fact">
+                    <p class="land-run-label">Four sides, one pipeline</p>
+                    <p class="land-run-roles">Student, placement cell, recruiter and mentor, each with their own view of the same drive.</p>
+                </div>
+                <div class="land-run-fact">
+                    <p class="land-run-label">The detail is below</p>
+                    <p class="land-run-more">Screens, the pipeline, roles and questions, section by section.</p>
+                </div>
+            </div>
+        </div>
+    </section>

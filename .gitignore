@@ -1,0 +1,9 @@
+node_modules/
+client/dist/
+client/.angular/
+server/.mongo-data/
+server/.mongo-bin/
+server/.env
+server/.uploads/
+server/uploads/
+*.log

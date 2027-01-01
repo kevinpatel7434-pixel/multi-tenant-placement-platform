@@ -1,0 +1,117 @@
+// Persistence layer: MongoDB collections, indexes, seeding and write-back.
+import { db as memory, resetMemory } from './store.js';
+import { seed } from './seed.js';
+
+export const COLLECTIONS = [
+    'tenants', 'users', 'student_profiles', 'skills', 'student_skills', 'companies',
+    'drives', 'applications', 'interview_rounds', 'audit_logs', 'subscription_plans', 'tenant_subscriptions',
+    'assessment_attempts', 'assessment_settings', 'aptitude_attempts', 'coding_attempts', 'mentors', 'bookings', 'announcements', 'recruiter_links',
+    'credit_unlocks', 'credit_ledger',
+];
+
+// Memory array -> collection name, and back.
+const TABLES = {
+    tenants: 'tenants',
+    users: 'users',
+    students: 'student_profiles',
+    skills: 'skills',
+    studentSkills: 'student_skills',
+    companies: 'companies',
+    drives: 'drives',
+    applications: 'applications',
+    rounds: 'interview_rounds',
+    auditLogs: 'audit_logs',
+    announcements: 'announcements',
+    recruiterLinks: 'recruiter_links',
+    mentors: 'mentors',
+    bookings: 'bookings',
+    creditUnlocks: 'credit_unlocks',
+    creditLedger: 'credit_ledger',
+    attempts: 'assessment_attempts',
+    aptitudeAttempts: 'aptitude_attempts',
+    codingAttempts: 'coding_attempts',
+    assessmentSettings: 'assessment_settings',
+    plans: 'subscription_plans',
+    subscriptions: 'tenant_subscriptions',
+};
+
+// Composite indexes lead with tenant_id on every tenant-owned collection.
+const INDEXES = [
+    // Documents use camelCase fields; tenant_id from the specification is tenantId here.
+    ['users', { tenantId: 1, email: 1 }, { unique: true, partialFilterExpression: { tenantId: { $type: 'string' } } }],
+    ['users', { tenantId: 1, role: 1 }, {}],
+    ['student_profiles', { tenantId: 1, rollNo: 1 }, { unique: true }],
+    ['student_profiles', { tenantId: 1, branch: 1 }, {}],
+    ['student_skills', { tenantId: 1, studentId: 1, skillId: 1 }, { unique: true }],
+    ['student_skills', { tenantId: 1, badgeStatus: 1 }, {}],
+    ['drives', { tenantId: 1, status: 1 }, {}],
+    ['drives', { tenantId: 1, createdAt: -1 }, {}],
+    ['applications', { tenantId: 1, driveId: 1, studentId: 1 }, { unique: true }],
+    ['applications', { tenantId: 1, currentStage: 1 }, {}],
+    ['interview_rounds', { tenantId: 1, applicationId: 1 }, {}],
+    ['audit_logs', { tenantId: 1, createdAt: -1 }, {}],
+    ['tenants', { domain: 1 }, { unique: true }],
+    ['tenant_subscriptions', { tenantId: 1, status: 1 }, {}],
+    ['recruiter_links', { userId: 1, tenantId: 1 }, { unique: true }],
+    ['recruiter_links', { tenantId: 1, status: 1 }, {}],
+];
+
+export async function ensureSchema(mongoDb) {
+    for (const [name, spec, options] of INDEXES) {
+        await mongoDb.collection(name).createIndex(spec, options);
+    }
+}
+
+export async function isEmpty(mongoDb) {
+    return (await mongoDb.collection('tenants').countDocuments()) === 0;
+}
+
+/** Copy the in-memory working set into MongoDB (bulk replace per collection). */
+export async function persistAll(mongoDb) {
+    for (const [key, name] of Object.entries(TABLES)) {
+        const rows = memory[key] || [];
+        const col = mongoDb.collection(name);
+        await col.deleteMany({});
+        if (rows.length) {
+            await col.insertMany(rows.map((row) => {
+                const { _id, ...rest } = row;
+                return rest;
+            }));
+        }
+    }
+}
+
+/** Load MongoDB into the in-memory working set the API reads from. */
+export async function loadAll(mongoDb) {
+    for (const [key, name] of Object.entries(TABLES)) {
+        const rows = await mongoDb.collection(name).find({}).toArray();
+        memory[key] = rows.map(({ _id, ...rest }) => rest);
+    }
+    return memory;
+}
+
+/** First run: seed the database, then load it. */
+export async function seedIfEmpty(mongoDb, log = console.log) {
+    if (await isEmpty(mongoDb)) {
+        log('[db] empty database, seeding the demo data');
+        resetMemory();
+        seed();
+        await persistAll(mongoDb);
+        log(`[db] seeded ${memory.tenants.length} colleges and ${memory.students.length} students`);
+    }
+    await loadAll(mongoDb);
+}
+
+/** Reset demo data: wipe the collections and write the seed back. */
+export async function resetToSeed(mongoDb) {
+    resetMemory();
+    seed();
+    await persistAll(mongoDb);
+    await loadAll(mongoDb);
+    return {
+        tenants: memory.tenants.length,
+        students: memory.students.length,
+        drives: memory.drives.length,
+        applications: memory.applications.length,
+    };
+}

@@ -1,0 +1,219 @@
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+
+/* One inline SVG icon set for the whole app: hand-drawn 24x24 paths, stroked
+   with currentColor at 1.75 so an icon takes the colour of the button or nav
+   link it sits in. No icon library and no icon font. */
+export type IconName = 'dashboard' | 'students' | 'drives' | 'verification' | 'pipeline' | 'plans' | 'profile' | 'skills' | 'jobboard' | 'applications' | 'applicants' | 'colleges' | 'upload' | 'download' | 'export' | 'add' | 'delete' | 'edit' | 'save' | 'signout' | 'signin' | 'sun' | 'moon' | 'view' | 'open' | 'replace' | 'submit' | 'check' | 'close' | 'arrowright' | 'clock' | 'play' | 'star' | 'ban' | 'refresh' | 'checkcircle' | 'search';
+
+const ICONS: Record<IconName, string[]> = {
+    search: [
+        'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14',
+        'M16.4 16.4 21 21',
+    ],
+    dashboard: [
+        'M4 4h6.5v6.5H4z',
+        'M13.5 4H20v6.5h-6.5z',
+        'M4 13.5h6.5V20H4z',
+        'M13.5 13.5H20V20h-6.5z',
+    ],
+    students: [
+        'M15.5 20v-1.5a4 4 0 0 0-4-4h-4a4 4 0 0 0-4 4V20',
+        'M9.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7',
+        'M20 20v-1.5a4 4 0 0 0-3-3.87',
+        'M15.5 4.13a4 4 0 0 1 0 7.75',
+    ],
+    drives: [
+        'M3.5 8h17v10.5a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5z',
+        'M9 8V6.2A1.7 1.7 0 0 1 10.7 4.5h2.6A1.7 1.7 0 0 1 15 6.2V8',
+        'M3.5 12.5h17',
+    ],
+    verification: [
+        'M12 3.2l7 2.6v5.4c0 4.2-2.9 7.7-7 9.1-4.1-1.4-7-4.9-7-9.1V5.8z',
+        'M8.6 11.9l2.4 2.4 4.2-4.4',
+    ],
+    pipeline: [
+        'M4 4h4.5v16H4z',
+        'M9.8 4h4.5v11H9.8z',
+        'M15.5 4H20v7.5h-4.5z',
+    ],
+    plans: [
+        'M3.2 7.6A1.6 1.6 0 0 1 4.8 6h14.4a1.6 1.6 0 0 1 1.6 1.6v8.8a1.6 1.6 0 0 1-1.6 1.6H4.8a1.6 1.6 0 0 1-1.6-1.6z',
+        'M3.2 10.4h17.6',
+        'M6.6 14.6h3.2',
+    ],
+    profile: [
+        'M12 12.2a3.9 3.9 0 1 0 0-7.8 3.9 3.9 0 0 0 0 7.8',
+        'M4.6 20a7.4 7.4 0 0 1 14.8 0',
+    ],
+    skills: [
+        'M11 3.6l1.9 4.4 4.4 1.9-4.4 1.9L11 16.2 9.1 11.8 4.7 9.9l4.4-1.9z',
+        'M18 14.6l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z',
+    ],
+    jobboard: [
+        'M4 20V6.2A1.2 1.2 0 0 1 5.2 5h6.6A1.2 1.2 0 0 1 13 6.2V20',
+        'M13 10h5.8A1.2 1.2 0 0 1 20 11.2V20',
+        'M3 20h18',
+        'M6.8 8.6h3.4',
+        'M6.8 12.2h3.4',
+        'M6.8 15.8h3.4',
+        'M16.2 13.4h1',
+        'M16.2 17h1',
+    ],
+    applications: [
+        'M8.2 4.2h7.6A1.2 1.2 0 0 1 17 5.4v14.4a1.2 1.2 0 0 1-1.2 1.2H8.2A1.2 1.2 0 0 1 7 19.8V5.4A1.2 1.2 0 0 1 8.2 4.2z',
+        'M10 9h4',
+        'M10 12.4h4',
+        'M10 15.8h2.4',
+    ],
+    applicants: [
+        'M9.4 11.6a3.6 3.6 0 1 0 0-7.2 3.6 3.6 0 0 0 0 7.2',
+        'M2.8 20v-1.4a4 4 0 0 1 4-4h5.2a4 4 0 0 1 4 4V20',
+        'M16.6 12.4l1.9 1.9 3.1-3.4',
+    ],
+    colleges: [
+        'M12 3.2l8.4 4.4H3.6z',
+        'M5.8 7.6V17',
+        'M9.9 7.6V17',
+        'M14.1 7.6V17',
+        'M18.2 7.6V17',
+        'M3.4 20.4h17.2',
+    ],
+    upload: [
+        'M12 16.4V4.6',
+        'M7.6 9L12 4.6 16.4 9',
+        'M4.6 15v3.6a1.6 1.6 0 0 0 1.6 1.6h11.6a1.6 1.6 0 0 0 1.6-1.6V15',
+    ],
+    download: [
+        'M12 4.6V16.4',
+        'M7.6 12L12 16.4 16.4 12',
+        'M4.6 15v3.6a1.6 1.6 0 0 0 1.6 1.6h11.6a1.6 1.6 0 0 0 1.6-1.6V15',
+    ],
+    export: [
+        'M13.4 4.6H20v6.6',
+        'M19.6 5L12 12.6',
+        'M17.4 14.6v4.4a1.6 1.6 0 0 1-1.6 1.6H6.2a1.6 1.6 0 0 1-1.6-1.6V8.6A1.6 1.6 0 0 1 6.2 7h4.4',
+    ],
+    add: [
+        'M12 5.2v13.6',
+        'M5.2 12h13.6',
+    ],
+    delete: [
+        'M4.6 7h14.8',
+        'M9.6 7V5.4A1.4 1.4 0 0 1 11 4h2a1.4 1.4 0 0 1 1.4 1.4V7',
+        'M6.6 7l.9 11.6a1.5 1.5 0 0 0 1.5 1.4h6a1.5 1.5 0 0 0 1.5-1.4L17.4 7',
+        'M10.4 11v5.4',
+        'M13.6 11v5.4',
+    ],
+    edit: [
+        'M15.4 5.2a2 2 0 0 1 2.8 2.8L9 17.2l-3.7.9.9-3.7z',
+        'M14 6.6l3.4 3.4',
+    ],
+    save: [
+        'M5.4 4.6h9.4L19.4 9v9.4a1.6 1.6 0 0 1-1.6 1.6H6.2a1.6 1.6 0 0 1-1.6-1.6V6.2a1.6 1.6 0 0 1 .8-1.6z',
+        'M8.6 4.6v4.6h6.4V4.6',
+        'M8.6 20v-5.2h6.8V20',
+    ],
+    signout: [
+        'M14.4 4.6H6.2A1.6 1.6 0 0 0 4.6 6.2v11.6a1.6 1.6 0 0 0 1.6 1.6h8.2',
+        'M17 8.4l3.6 3.6-3.6 3.6',
+        'M20.4 12H10',
+    ],
+    signin: [
+        'M9.6 4.6h8.2A1.6 1.6 0 0 1 19.4 6.2v11.6a1.6 1.6 0 0 1-1.6 1.6H9.6',
+        'M7 8.4L3.4 12 7 15.6',
+        'M3.6 12H14',
+    ],
+    sun: [
+        'M12 16.4a4.4 4.4 0 1 0 0-8.8 4.4 4.4 0 0 0 0 8.8',
+        'M12 2.8v2',
+        'M12 19.2v2',
+        'M4.9 4.9l1.4 1.4',
+        'M17.7 17.7l1.4 1.4',
+        'M2.8 12h2',
+        'M19.2 12h2',
+        'M4.9 19.1l1.4-1.4',
+        'M17.7 6.3l1.4-1.4',
+    ],
+    moon: [
+        'M20 14.6A8.6 8.6 0 0 1 9.4 4 8.6 8.6 0 1 0 20 14.6z',
+    ],
+    view: [
+        'M2.6 12S6.1 6.6 12 6.6 21.4 12 21.4 12 17.9 17.4 12 17.4 2.6 12 2.6 12z',
+        'M12 14.8a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6',
+    ],
+    open: [
+        'M14 4.6h5.4V10',
+        'M19.4 4.6L12 12',
+        'M17.6 14v4.4a1.6 1.6 0 0 1-1.6 1.6H6.2a1.6 1.6 0 0 1-1.6-1.6V8.6A1.6 1.6 0 0 1 6.2 7h4.4',
+    ],
+    replace: [
+        'M19.8 12a7.8 7.8 0 1 1-2.6-5.8',
+        'M19.8 4.8v4.6h-4.6',
+    ],
+    submit: [
+        'M20.6 3.4L9.8 14.2',
+        'M20.6 3.4l-6.8 17.2-3.9-6.6L3.4 10z',
+    ],
+    check: [
+        'M5 12.4l4.6 4.6L19 6.8',
+    ],
+    close: [
+        'M6.4 6.4l11.2 11.2',
+        'M17.6 6.4L6.4 17.6',
+    ],
+    arrowright: [
+        'M4.6 12h14.4',
+        'M13.6 6.6L19 12l-5.4 5.4',
+    ],
+    clock: [
+        'M12 20.4a8.4 8.4 0 1 0 0-16.8 8.4 8.4 0 0 0 0 16.8',
+        'M12 7.6V12l3 1.8',
+    ],
+    play: [
+        'M8.6 5.4l10 6.6-10 6.6z',
+    ],
+    star: [
+        'M12 4.2l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.8-5.1 2.8 1-5.7-4.1-4 5.7-.8z',
+    ],
+    ban: [
+        'M12 20.4a8.4 8.4 0 1 0 0-16.8 8.4 8.4 0 0 0 0 16.8',
+        'M6.4 6.4l11.2 11.2',
+    ],
+    refresh: [
+        'M19.6 12a7.6 7.6 0 1 1-2.5-5.6',
+        'M19.6 5v4.4h-4.4',
+    ],
+    checkcircle: [
+        'M12 20.4a8.4 8.4 0 1 0 0-16.8 8.4 8.4 0 0 0 0 16.8',
+        'M8.4 12.2l2.6 2.6 4.6-5',
+    ],
+};
+
+/* The icon is decorative: the button or nav label next to it is the
+   accessible name, so the svg is hidden from screen readers rather than
+   announcing a duplicate label. */
+@Component({
+    selector: 'app-icon',
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `
+        <svg class="ico"
+            viewBox="0 0 24 24"
+            width="16"
+            height="16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.75"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+            focusable="false">
+            @for (d of paths(); track $index) {
+                <path [attr.d]="d" />
+            }
+        </svg>
+    `,
+})
+export class IconComponent {
+    readonly name = input.required<IconName>();
+    readonly paths = computed(() => ICONS[this.name()]);
+}
