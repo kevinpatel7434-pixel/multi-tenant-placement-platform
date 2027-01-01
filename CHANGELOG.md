@@ -2,6 +2,24 @@
 
 One entry per pass. Newest first. Each entry says what changed in the app and what changed in the docs.
 
+## 2027-01-01 (the footer joins the glass pass)
+
+App
+- The public footer is no longer the flat navy slab. It is a frosted panel in the same family
+  as the header and the cards: translucent surface on the theme tokens, a hairline border,
+  22px corners, a blur behind it, and the same inset highlight. It reads correctly in dark
+  mode too, because it no longer carries its own hardcoded colours.
+- It now sits 26px clear of the content (18px on a phone) instead of starting exactly where
+  the last card ends, which is what made the card look like it was sitting on the footer's
+  edge. Nothing overlaps the footer on any public page, checked on /, /jobs, /platform,
+  /plans and /access, and on a signed-in page.
+- Column headings are small uppercase labels, links follow the accent colour on hover, and
+  the print line keeps clear of the assistant button in the bottom-right corner.
+- Same words, same two link columns, same print line: nothing new was written.
+
+Docs
+- This entry.
+
 ## 2027-01-01 (notifications that reach people, and six other gaps closed)
 
 App
