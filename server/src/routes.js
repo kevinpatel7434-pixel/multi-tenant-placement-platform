@@ -135,11 +135,11 @@ function studentCard(student) {
     applications: apps.length,
     offers: apps.filter((a) => ['offer_extended', 'offer_accepted'].includes(a.currentStage)).length,
     // The file itself is never served from this card: the guarded route below decides
-    // who may open it.
-    resume: student.resume
+    // who may open it. A file that is gone from disk is reported as absent.
+    resume: assetOnDisk(student.resume)
       ? { filename: student.resume.filename, bytes: student.resume.bytes, uploadedAt: student.resume.uploadedAt, provider: student.resume.provider, url: `/api/v1/resumes/${student.id}` }
       : null,
-    marksheet: student.marksheet
+    marksheet: assetOnDisk(student.marksheet)
       ? { filename: student.marksheet.filename, bytes: student.marksheet.bytes, uploadedAt: student.marksheet.uploadedAt, url: `/api/v1/marksheets/${student.id}` }
       : null,
   };
@@ -212,7 +212,7 @@ function applicationCard(app) {
       generalAptitude: student.generalAptitude?.score ?? null,
       // A recruiter sees the resume only through the guarded route, and only for a
       // student who applied to one of their drives, which is exactly this card.
-      resume: student.resume
+      resume: assetOnDisk(student.resume)
         ? { filename: student.resume.filename, bytes: student.resume.bytes, uploadedAt: student.resume.uploadedAt, provider: student.resume.provider, url: `/api/v1/resumes/${student.id}` }
         : null,
     } : null,
@@ -303,6 +303,28 @@ function mailStudent(application, subject, body, event) {
   const { user } = contactOf(application);
   if (!user) return;
   sendEmail({ to: user.email, subject, text: body, tenantId: application.tenantId, actorUserId: null, event }).catch(() => {});
+}
+
+/** Mails one user by id. Every notification in this file goes through a helper like this. */
+function mailUser(userId, subject, body, event, tenantId = null) {
+  const user = userId ? findUser(userId) : null;
+  if (!user || !user.email) return;
+  sendEmail({ to: user.email, subject, text: body, tenantId: tenantId || user.tenantId, actorUserId: null, event }).catch(() => {});
+}
+
+/** A stored asset whose file is gone reads as no asset, so the page offers a fresh upload. */
+function assetOnDisk(asset) {
+  if (!asset) return null;
+  if (asset.provider === 'local' && !localResumePath(asset)) return null;
+  return asset;
+}
+
+/** Mails every placement officer of a college. */
+function mailTenantTpos(tenantId, subject, body, event) {
+  for (const tpo of db.users.filter((u) => u.tenantId === tenantId && u.role === 'tpo')) {
+    if (!tpo.email) continue;
+    sendEmail({ to: tpo.email, subject, text: body, tenantId, actorUserId: null, event }).catch(() => {});
+  }
 }
 
 function notifyDrivePosted(drive, tenantId) {
@@ -886,6 +908,10 @@ api.post('/auth/register-recruiter', (req, res) => {
       reason: '', requestedAt: now, decidedAt: null, decidedBy: null,
     });
     audit({ tenantId: tenant.id, actorUserId: user.id, action: 'recruiter.requested', entityType: 'recruiter_link', entityId: user.id, metadata: { company: company.name, recruiter: name } });
+    mailTenantTpos(tenant.id, `New recruiter request: ${company.name}`, [
+      `${name || 'A recruiter'} from ${company.name} signed up and asked to hire at ${tenant.name}.`,
+      '', `Approve or decline it: ${appLink()}/tpo/recruiters`,
+    ].join('\n'), 'recruiter.requested.tpo');
   }
   const token = createSession(user.id);
   res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'lax', maxAge: 8 * 60 * 60 * 1000 });
@@ -948,6 +974,10 @@ api.post('/recruiter/colleges', authenticate, requireRole('recruiter'), (req, re
     const row = { id: nextId('rl'), userId: req.user.id, tenantId, status: 'pending', reason: '', requestedAt: new Date().toISOString(), decidedAt: null, decidedBy: null };
     db.recruiterLinks.push(row);
     audit({ tenantId, actorUserId: req.user.id, action: 'recruiter.requested', entityType: 'recruiter_link', entityId: req.user.id, metadata: { company: findCompany(req.user.companyId)?.name } });
+    mailTenantTpos(tenantId, `New recruiter request: ${findCompany(req.user.companyId)?.name || 'a company'}`, [
+      `${req.user.name || 'A recruiter'} from ${findCompany(req.user.companyId)?.name || 'a company'} asked to hire at ${tenant.name}.`,
+      '', `Approve or decline it: ${appLink()}/tpo/recruiters`,
+    ].join('\n'), 'recruiter.requested.tpo');
     added.push(linkCard(row));
   }
   if (!added.length) return res.status(409).json({ error: 'You already asked those colleges' });
@@ -1392,7 +1422,7 @@ api.get('/resumes/:studentId', authenticate, async (req, res, next) => {
     return res.send(bytes);
   }
   const file = localResumePath(student.resume);
-  if (!file) return res.status(404).json({ error: 'Resume file is missing' });
+  if (!file) return res.status(404).json({ error: 'The resume file is no longer on this computer. Upload the resume again from Profile & resume.', code: 'resume_file_missing' });
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `inline; filename="${(student.resume.filename || 'resume.pdf').replace(/"/g, '')}"`);
   res.sendFile(file);
@@ -1419,7 +1449,7 @@ api.get('/marksheets/:studentId', authenticate, async (req, res, next) => {
       return res.send(Buffer.from(await upstream.arrayBuffer()));
     }
     const file = localResumePath(asset);
-    if (!file) return res.status(404).json({ error: 'Marksheet file is missing' });
+    if (!file) return res.status(404).json({ error: 'The marksheet file is no longer on this computer. Upload the marksheet again.', code: 'marksheet_file_missing' });
     return res.sendFile(file);
   } catch (err) { next(err); }
 });
@@ -1540,7 +1570,7 @@ api.get('/logos/:tenantId', (req, res) => {
     return res.status(502).json({ error: 'Logo storage is not reachable' });
   }
   const file = asset.provider === 'seed' ? seedLogoPath(asset) : localLogoPath(asset);
-  if (!file) return res.status(404).json({ error: 'Logo file is missing' });
+  if (!file) return res.status(404).json({ error: 'The logo file is no longer on this computer. Upload the logo again.', code: 'logo_file_missing' });
   res.setHeader('Content-Type', asset.mime || 'image/png');
   res.setHeader('Cache-Control', 'public, max-age=300');
   res.sendFile(file);
@@ -1910,6 +1940,14 @@ api.post('/drives/:id/apply', authenticate, requireRole('student'), requireActiv
   };
   db.applications.push(application);
   audit({ tenantId: student.tenantId, actorUserId: req.user.id, action: 'application.created', entityType: 'application', entityId: application.id, metadata: { drive: drive.roleTitle } });
+  // The recruiter and the placement cell hear about every new application by mail.
+  const appliedLine = `${req.user.name || 'A student'} applied for ${drive.roleTitle} at ${findCompany(drive.companyId)?.name || 'the company'}.`;
+  mailUser(drive.createdBy, `New application: ${drive.roleTitle}`, [
+    appliedLine, '', `Open the applicants list: ${appLink()}/recruiter/applicants`,
+  ].join('\n'), 'application.received.recruiter', student.tenantId);
+  mailTenantTpos(student.tenantId, `New application: ${drive.roleTitle}`, [
+    appliedLine, '', `Open the drive: ${appLink()}/tpo/drives`,
+  ].join('\n'), 'application.received.tpo');
   res.status(201).json({ application: applicationCard(application) });
 });
 
@@ -2354,6 +2392,15 @@ api.post('/mentors/bookings', authenticate, requireRole('student'), (req, res) =
   if (!mentor) return res.status(404).json({ error: 'Mentor not found' });
   const result = createBooking({ mentor, studentUser: req.user, slotId: String(req.body?.slotId || ''), note: req.body?.note });
   if (result.error) return res.status(result.status || 400).json({ error: result.error });
+  // Both sides get the session by mail: the student as confirmation, the mentor as a booking.
+  const when = new Date(result.booking.startsAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+  const sessionLine = `Mentor session on ${when} (${result.booking.minutes} minutes), booking ${result.booking.id}.`;
+  mailUser(result.booking.studentUserId, 'Mentor session booked', [
+    sessionLine, '', `Your mentor is ${mentor.name || 'your mentor'}. Join from My mentors: ${appLink()}/student/mentors`,
+  ].join('\n'), 'mentor.booking.student', req.tenant?.id ?? null);
+  mailUser(mentor.userId, 'New mentor session booked', [
+    sessionLine, '', `${req.user.name || 'A student'} booked your slot. Join from your sessions page: ${appLink()}/mentor`,
+  ].join('\n'), 'mentor.booking.mentor', req.tenant?.id ?? null);
   res.status(201).json({ booking: bookingCard(result.booking), simulated: true });
 });
 
@@ -2387,6 +2434,13 @@ api.post('/mentors/bookings/:id/cancel', authenticate, requireRole('student'), (
   if (!booking || booking.studentUserId !== req.user.id) return res.status(404).json({ error: 'Booking not found' });
   const result = cancelBooking(booking, req.user.id);
   if (result.error) return res.status(result.status || 400).json({ error: result.error });
+  const mentor = findMentor(booking.mentorId);
+  if (mentor) {
+    mailUser(mentor.userId, 'Mentor session cancelled', [
+      `Booking ${booking.id} was cancelled by ${req.user.name || 'the student'}.`,
+      '', `Your slots are on the mentoring page: ${appLink()}/mentor`,
+    ].join('\n'), 'mentor.booking.cancelled.mentor', req.tenant?.id ?? null);
+  }
   res.json({ booking: bookingCard(result.booking) });
 });
 

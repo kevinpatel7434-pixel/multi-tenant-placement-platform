@@ -92,13 +92,9 @@ async function putPdf(buffer, { tenantId, filename, folder }) {
     if (!response.ok || !body.public_id) {
       throw new Error(`Cloudinary upload failed: ${body.error?.message || response.status}`);
     }
-    // Keep the bytes on this machine as well: Cloudinary blocks plain CDN delivery of
-    // raw PDFs on restricted accounts, and this copy is what the view route serves.
-    try {
-      const file = path.join(UPLOAD_ROOT, cacheName(body.public_id || publicId));
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(file, buffer);
-    } catch { /* the Cloudinary copy is still the record of truth */ }
+    // Nothing is written to this machine in Cloudinary mode: the file lives in
+    // Cloudinary, and the view route streams it from there with a signed request.
+    // That way replacing or moving the project folder can never lose a resume.
     return { provider: 'cloudinary', publicId: body.public_id, url: body.secure_url || null, filename: safeName, bytes: buffer.length };
   }
   const stored = `${path.basename(publicId)}.pdf`;
