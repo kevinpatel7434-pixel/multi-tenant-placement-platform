@@ -2,6 +2,7 @@
   "name": "campus-placement-platform",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "description": "Campus placement platform: Angular front end with an Express API",
   "scripts": {
     "setup": "npm run install:all && npm run build",
