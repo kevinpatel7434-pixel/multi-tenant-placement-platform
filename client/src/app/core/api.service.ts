@@ -1,4 +1,15 @@
 import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http';
+
+/** One row in the bell menu. */
+export interface AppNotification {
+    id: string;
+    title: string;
+    body: string;
+    kind: string;
+    link: string;
+    createdAt: string;
+    readAt: string | null;
+}
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
@@ -52,6 +63,13 @@ export interface RecruiterCompany {
 export interface LockedDrive { driveId: string; roleTitle: string; college: string; candidates: number }
 
 /** What the public mentor pages are allowed to know: no email, no bookings, no payouts. */
+export interface PublicJob {
+    id: string; roleTitle: string; category: string; ctc: number;
+    company: string; companyIndustry: string; college: string; city: string;
+    seats: number; minCgpa: number; maxBacklogs: number; branches: string[];
+    gradYear: number; requiresAptitude: boolean; deadline: string; description: string;
+}
+
 export interface PublicMentorSlot { id: string; startsAt: string; minutes: number }
 export interface PublicMentor {
     id: string; name: string; expertise: string[]; ratePerSession: number; bio: string; slots: PublicMentorSlot[];
@@ -62,8 +80,10 @@ export interface MentorSlot { id: string; startsAt: string; minutes: number; boo
 export interface MentorCard {
     id: string; userId: string; name: string; email: string; expertise: string[]; bio: string;
     ratePerSession: number; payoutBalance: number; slots: MentorSlot[];
-    rating?: number; sessions?: number;
+    rating?: number; ratingsCount?: number; sessions?: number;
 }
+
+export interface BookingRating { stars: number; comment: string; at: string }
 
 export interface Booking {
     id: string; mentorId: string; studentUserId: string; slotId: string; startsAt: string; minutes: number;
@@ -71,6 +91,31 @@ export interface Booking {
     mentorName: string; studentName: string; mentorRate: number;
     studentJoinedAt: string | null; mentorJoinedAt: string | null; settledAt: string | null;
     reason: string | null; commission?: number; payout?: number;
+    rating?: BookingRating | null;
+}
+
+/** An announcement a signed-in user may read: platform-wide or its own college's. */
+export interface CollegeAnnouncement {
+    id: string; title: string; message: string; authorName: string;
+    tenantId: string | null; audience: string; createdAt: string;
+}
+
+/** One line of a CSV import, with the reason it was refused when it was. */
+export interface BulkStudentResult {
+    line: number; rollNo: string; name: string; ok: boolean; error: string | null; tempPassword?: string;
+}
+
+export interface AdminCompanyRow {
+    id: string; name: string; industry: string; website: string; verifiedStatus: string;
+    drives: number; recruiters: { id: string; name: string; email: string }[];
+}
+
+/** What a mentor sees about the student coming to a booked session. */
+export interface MentorStudentView {
+    id: string; name: string; email: string; rollNo: string; branch: string; gradYear: number;
+    cgpa: number; backlogs: number; headline: string; phone: string; readiness: { score: number };
+    college: string; skills: { name: string; score?: number }[];
+    resume: { filename: string; bytes?: number; uploadedAt?: string; url: string } | null;
 }
 
 export interface AttemptRow {
@@ -163,6 +208,55 @@ export class ApiService {
     approveRecruiter(linkId: string): Observable<{ link: RecruiterLink }> { return this.post(`/tpo/recruiters/${linkId}/approve`); }
     rejectRecruiter(linkId: string, reason: string): Observable<{ link: RecruiterLink }> { return this.post(`/tpo/recruiters/${linkId}/reject`, { reason }); }
     me(): Observable<{ user: User; tenant: Tenant | null; subscription: Subscription | null }> { return this.get('/auth/me'); }
+
+    notifications(): Observable<{ notifications: AppNotification[]; unread: number }> { return this.get('/notifications'); }
+
+    askAssistant(question: string): Observable<{ answer: string; chips: string[] }> {
+        return this.post('/assistant/ask', { question });
+    }
+    markNotificationsRead(ids?: string[]): Observable<{ ok: boolean; changed: number; unread: number }> {
+        return this.post('/notifications/read', ids && ids.length ? { ids } : {});
+    }
+
+    // announcements: what the bell carries, plus the college's own
+    userAnnouncements(): Observable<{ announcements: CollegeAnnouncement[] }> { return this.get('/announcements'); }
+    tpoAnnouncements(): Observable<{ announcements: CollegeAnnouncement[] }> { return this.get('/tpo/announcements'); }
+    publishCollegeAnnouncement(body: { title: string; message: string }):
+        Observable<{ announcement: CollegeAnnouncement; reached: number; college: string }> {
+        return this.post('/tpo/announcements', body);
+    }
+
+    // the college enrols its own students
+    addStudent(body: {
+        name: string; rollNo: string; branch: string; gradYear: number; cgpa: number;
+        backlogs: number; email: string; password?: string;
+    }): Observable<{ student: Student; tempPassword: string; message: string }> {
+        return this.post('/tpo/students', body);
+    }
+    bulkStudents(rows: Record<string, unknown>[]):
+        Observable<{ added: number; failed: number; results: BulkStudentResult[] }> {
+        return this.post('/tpo/students/bulk', { rows });
+    }
+
+    withdrawApplication(id: string): Observable<{ application: Application }> {
+        return this.post(`/applications/${id}/withdraw`);
+    }
+
+    // company verification
+    adminCompanies(): Observable<{ companies: AdminCompanyRow[]; pending: number }> { return this.get('/admin/companies'); }
+    verifyCompany(id: string, status: 'verified' | 'rejected' | 'pending'):
+        Observable<{ company: { id: string; name: string; verifiedStatus: string } }> {
+        return this.post(`/admin/companies/${id}/verify`, { status });
+    }
+
+    // a mentor's view of the student coming to a session, and the student's rating of it
+    bookingStudent(bookingId: string): Observable<{ student: MentorStudentView; booking: Booking }> {
+        return this.get(`/mentors/bookings/${bookingId}/student`);
+    }
+    rateBooking(bookingId: string, stars: number, comment: string):
+        Observable<{ booking: Booking; mentorRating: number | null; ratingsCount: number }> {
+        return this.post(`/mentors/bookings/${bookingId}/rate`, { stars, comment });
+    }
     logout(): Observable<{ ok: boolean }> { return this.post('/auth/logout'); }
     forgotPassword(email: string, tenantId?: string): Observable<{ ok: boolean; message: string; delivery: 'email' | 'console' }> {
         return this.post('/auth/forgot-password', { email, tenantId });
@@ -222,7 +316,7 @@ export class ApiService {
         return this.patch(`/admin/users/${id}`, { status });
     }
     announcements(): Observable<{ announcements: Announcement[] }> { return this.get('/admin/announcements'); }
-    publishAnnouncement(body: { title: string; message: string }): Observable<{ announcement: Announcement }> {
+    publishAnnouncement(body: { title: string; message: string }): Observable<{ announcement: Announcement; reached: number }> {
         return this.post('/admin/announcements', body);
     }
     adminDrives(): Observable<{ drives: AdminDriveRow[] }> { return this.get('/admin/drives'); }
@@ -302,6 +396,14 @@ export class ApiService {
     myAttempts(): Observable<{ attempts: AttemptRow[]; settings: AssessmentSettings }> { return this.get('/students/me/attempts'); }
     publicMentors(): Observable<{ mentors: PublicMentor[]; commissionPct: number; graceMinutes: number; simulated: boolean }> {
         return this.get('/public/mentors');
+    }
+    /** Open drives across every college, for the public job search. */
+    publicJobs(q = '', where = ''): Observable<{ jobs: PublicJob[]; count: number }> {
+        const params = new URLSearchParams();
+        if (q) params.set('q', q);
+        if (where) params.set('where', where);
+        const qs = params.toString();
+        return this.get(`/public/jobs${qs ? `?${qs}` : ''}`);
     }
     publicMentor(id: string): Observable<{ mentor: PublicMentor; commissionPct: number; graceMinutes: number; simulated: boolean }> {
         return this.get(`/public/mentors/${id}`);

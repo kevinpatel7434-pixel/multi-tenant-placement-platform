@@ -1,5 +1,5 @@
 import { ApplicationConfig, inject, provideAppInitializer, provideZoneChangeDetection } from '@angular/core';
-import { provideRouter, withComponentInputBinding, withViewTransitions } from '@angular/router';
+import { provideRouter, withComponentInputBinding, withInMemoryScrolling, withViewTransitions } from '@angular/router';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 
 import { routes } from './app.routes';
@@ -11,7 +11,7 @@ export const appConfig: ApplicationConfig = {
         provideZoneChangeDetection({ eventCoalescing: true }),
         // Page transitions: the browser's view transitions carry the old page out and the
         // new one in on every route change, including back and forward.
-        provideRouter(routes, withComponentInputBinding(), withViewTransitions()),
+        provideRouter(routes, withComponentInputBinding(), withViewTransitions(), withInMemoryScrolling({ scrollPositionRestoration: 'top' })),
         provideHttpClient(withInterceptors([authInterceptor])),
         // Resolve a stored token into a session before the first route guard runs.
         provideAppInitializer(() => inject(AuthService).bootstrap()),

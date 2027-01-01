@@ -5,6 +5,7 @@
             <span class="land-brand-text">Campus Placement<span class="brand-sub">Skill tests, drives and offers</span></span>
         </a>
         <nav class="land-nav" aria-label="Sections">
+            <a routerLink="/jobs">Job search</a>
             <a routerLink="/platform">Platform</a>
             <a routerLink="/roles">Roles</a>
             <a routerLink="/pipeline">Pipeline</a>
@@ -38,6 +39,18 @@
             <p class="land-eyebrow">Campus placement, end to end</p>
             <h1 class="land-h1"><span class="h1-a">Multiple colleges.</span><span class="h1-b"> Multiple roles.</span> <span class="h1-c">One hiring pipeline.</span></h1>
             <p class="land-lede">Students prove a skill, the placement cell runs the drive, and recruiters see a shortlist they can trust.</p>
+            <form class="job-search land-job-search" (ngSubmit)="findJobs()">
+                <label class="job-search-field">
+                    <app-icon name="search"></app-icon>
+                    <input name="jobQuery" [(ngModel)]="jobQuery" placeholder="Role, company or skill" aria-label="Role, company or skill" />
+                </label>
+                <span class="job-search-split" aria-hidden="true"></span>
+                <label class="job-search-field">
+                    <app-icon name="colleges"></app-icon>
+                    <input name="jobWhere" [(ngModel)]="jobWhere" placeholder="City or college" aria-label="City or college" />
+                </label>
+                <button type="submit" class="btn job-search-go">Find jobs</button>
+            </form>
             <div class="land-cta">
                 <a class="btn" routerLink="/register">Create an account</a>
                 <a class="btn ghost" routerLink="/login">Sign in</a>

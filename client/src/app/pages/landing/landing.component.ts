@@ -10,7 +10,9 @@ import {
     signal,
     viewChild,
 } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { IconComponent } from '../../core/icon.component';
 import { ApiService, CollegeOption } from '../../core/api.service';
 import { ThemeService } from '../../core/theme.service';
 import { prefersReducedMotion, weakDevice, webglAvailable } from '../../core/hero-support';
@@ -24,13 +26,23 @@ import type { HeroHandle } from '../../core/hero3d';
  */
 @Component({
     selector: 'app-landing',
-    imports: [RouterLink],
+    imports: [RouterLink, FormsModule, IconComponent],
     templateUrl: './landing.component.html',
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class LandingComponent implements AfterViewInit, OnDestroy {
     readonly theme = inject(ThemeService);
     private readonly router = inject(Router);
+
+    // Home-page job search: two boxes and a button, straight into the public list.
+    jobQuery = '';
+    jobWhere = '';
+
+    findJobs(): void {
+        void this.router.navigate(['/jobs'], {
+            queryParams: { q: this.jobQuery.trim() || null, where: this.jobWhere.trim() || null },
+        });
+    }
     private readonly api = inject(ApiService);
     /** Live colleges for the "already on the platform" strip: a logo when one is uploaded, else the code. */
     readonly stripColleges = signal<CollegeOption[]>([]);

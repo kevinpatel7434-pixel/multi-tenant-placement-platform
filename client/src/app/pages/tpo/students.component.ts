@@ -1,6 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ApiService, CgpaQueueRow, errorText } from '../../core/api.service';
+import { ApiService, BulkStudentResult, CgpaQueueRow, errorText } from '../../core/api.service';
 import { Student } from '../../core/models';
 import { IconComponent } from '../../core/icon.component';
 
@@ -24,6 +24,7 @@ import { IconComponent } from '../../core/icon.component';
                 Verification queue
                 @if (queue().length) { <span class="chip warn" style="margin-left: 6px">{{ queue().length }} waiting</span> }
             </button>
+            <button type="button" class="tab" role="tab" [attr.aria-selected]="tab() === 'add'" [class.is-active]="tab() === 'add'" (click)="tab.set('add')">Add students</button>
         </div>
 
         @if (tab() === 'cgpa') {
@@ -143,6 +144,94 @@ import { IconComponent } from '../../core/icon.component';
             </div>
         </div>
         }
+
+        @if (tab() === 'add') {
+        <div class="grid g2">
+            <div class="card">
+                <div class="card-head">
+                    <div>
+                        <h2>Add one student</h2>
+                        <div class="card-title-note">For a student who has not signed up. The CGPA you type counts as checked, so they can apply to drives straight away.</div>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="field"><label class="label">Full name</label><input class="input" [(ngModel)]="fresh.name" name="aname" placeholder="Riya Shah" /></div>
+                        <div class="field"><label class="label">Roll number</label><input class="input" [(ngModel)]="fresh.rollNo" name="aroll" placeholder="TIT2027042" /></div>
+                    </div>
+                    <div class="row">
+                        <div class="field">
+                            <label class="label">Branch</label>
+                            <select class="select" [(ngModel)]="fresh.branch" name="abranch">
+                                @for (b of formBranches; track b) { <option [value]="b">{{ b }}</option> }
+                            </select>
+                        </div>
+                        <div class="field"><label class="label">Graduation year</label><input class="input" type="number" [(ngModel)]="fresh.gradYear" name="ayear" /></div>
+                        <div class="field"><label class="label">CGPA</label><input class="input" type="number" step="0.1" [(ngModel)]="fresh.cgpa" name="acgpa" /></div>
+                        <div class="field"><label class="label">Backlogs</label><input class="input" type="number" [(ngModel)]="fresh.backlogs" name="aback" /></div>
+                    </div>
+                    <div class="row">
+                        <div class="field">
+                            <label class="label">Email</label>
+                            <input class="input" [(ngModel)]="fresh.email" name="aemail" placeholder="riya@tapi.edu" />
+                            <p class="tiny muted" style="margin-top: 5px">The sign-in address for the student.</p>
+                        </div>
+                        <div class="field">
+                            <label class="label">Starting password <span class="tiny muted">(optional)</span></label>
+                            <input class="input" [(ngModel)]="fresh.password" name="apass" placeholder="Leave empty to generate one" />
+                        </div>
+                    </div>
+                    <button type="button" class="btn" [disabled]="adding()" (click)="addOne()">
+                        <app-icon name="add"></app-icon>{{ adding() ? 'Adding...' : 'Add student' }}
+                    </button>
+                    @if (addedLine()) { <div class="notice ok" style="margin-top: 12px">{{ addedLine() }}</div> }
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-head">
+                    <div>
+                        <h2>Upload a CSV</h2>
+                        <div class="card-title-note">One row per student. Every row is checked on its own, so one bad line does not stop the rest.</div>
+                    </div>
+                    <button type="button" class="btn ghost sm" (click)="downloadTemplate()"><app-icon name="download"></app-icon>Template</button>
+                </div>
+                <div class="card-body">
+                    <input #csvInput type="file" accept=".csv,text/csv" hidden (change)="pickCsv($event)" />
+                    <div class="inline">
+                        <button type="button" class="btn" [disabled]="importing()" (click)="csvInput.click()">
+                            <app-icon name="upload"></app-icon>{{ importing() ? 'Importing...' : 'Choose CSV file' }}
+                        </button>
+                        @if (fileName()) { <span class="chip">{{ fileName() }}</span> }
+                    </div>
+                    <p class="tiny muted" style="margin-top: 8px">
+                        Columns: name, rollNo, branch, gradYear, cgpa, backlogs, email, password (optional). Up to 500 rows.
+                    </p>
+                    @if (importSummary()) {
+                        <div class="notice" [class.ok]="!failedRows()" [class.warn]="failedRows() > 0 && failedRows() < results().length" [class.bad]="results().length > 0 && failedRows() === results().length" style="margin-top: 12px">{{ importSummary() }}</div>
+                    }
+                    @if (results().length) {
+                        <div class="table-wrap" style="margin-top: 12px"><table class="table">
+                            <thead><tr><th class="num">Line</th><th>Roll no</th><th>Name</th><th>Result</th></tr></thead>
+                            <tbody>
+                                @for (row of results(); track row.line) {
+                                    <tr>
+                                        <td class="num">{{ row.line }}</td>
+                                        <td class="mono">{{ row.rollNo }}</td>
+                                        <td>{{ row.name }}</td>
+                                        <td>
+                                            @if (row.ok) { <span class="chip ok">Added</span> }
+                                            @else { <span class="tiny" style="color: var(--cpp-bad)">{{ row.error }}</span> }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table></div>
+                    }
+                </div>
+            </div>
+        </div>
+        }
     `,
 })
 export class TpoStudentsComponent implements OnInit {
@@ -150,12 +239,125 @@ export class TpoStudentsComponent implements OnInit {
     marksheetLink(studentId: string): string { return this.api.marksheetLink(studentId); }
 
     private readonly api = inject(ApiService);
+
+    // ---------------------------------------------------------- the college adds its own students
+    readonly formBranches = ['CSE', 'IT', 'ECE', 'MECH', 'CIVIL', 'DESIGN', 'BCOM', 'BBA'];
+    fresh = { name: '', rollNo: '', branch: 'CSE', gradYear: 2027, cgpa: 7.5, backlogs: 0, email: '', password: '' };
+    readonly adding = signal(false);
+    readonly addedLine = signal('');
+    readonly importing = signal(false);
+    readonly fileName = signal('');
+    readonly results = signal<BulkStudentResult[]>([]);
+    readonly importSummary = signal('');
+    readonly failedRows = computed(() => this.results().filter((r) => !r.ok).length);
+
+    addOne(): void {
+        this.error.set('');
+        this.addedLine.set('');
+        this.adding.set(true);
+        this.api.addStudent({ ...this.fresh }).subscribe({
+            next: (res) => {
+                this.adding.set(false);
+                this.addedLine.set(`${res.message} Starting password: ${res.tempPassword}`);
+                this.students.set([res.student, ...this.students()]);
+                this.fresh = { name: '', rollNo: '', branch: 'CSE', gradYear: 2027, cgpa: 7.5, backlogs: 0, email: '', password: '' };
+            },
+            error: (err) => { this.adding.set(false); this.error.set(errorText(err)); },
+        });
+    }
+
+    /** The file the college can fill in: one header row and one example row. */
+    downloadTemplate(): void {
+        const csv = [
+            'name,rollNo,branch,gradYear,cgpa,backlogs,email,password',
+            'Riya Shah,TIT2027042,CSE,2027,7.8,0,riya.shah@tapi.edu,',
+        ].join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'students-template.csv';
+        link.click();
+        URL.revokeObjectURL(url);
+    }
+
+    pickCsv(event: Event): void {
+        const input = event.target as HTMLInputElement;
+        const file = input.files?.[0];
+        if (!file) return;
+        this.error.set('');
+        this.importSummary.set('');
+        this.results.set([]);
+        this.fileName.set(file.name);
+        const reader = new FileReader();
+        reader.onload = () => this.importText(String(reader.result || ''));
+        reader.readAsText(file);
+        input.value = '';
+    }
+
+    /** Reads the CSV here and posts rows, so the server answers line by line. */
+    private importText(text: string): void {
+        const rows = this.parseCsv(text);
+        if (!rows.length) { this.error.set('That file has no rows. Use the template as a starting point.'); return; }
+        this.importing.set(true);
+        this.api.bulkStudents(rows).subscribe({
+            next: (res) => {
+                this.importing.set(false);
+                this.results.set(res.results);
+                this.importSummary.set(`${res.added} student${res.added === 1 ? '' : 's'} added, ${res.failed} refused.${res.failed ? ' Each refused line says why.' : ''}`);
+                this.api.students().subscribe({ next: (r) => this.students.set(r.students), error: () => undefined });
+                this.loadQueue();
+            },
+            error: (err) => { this.importing.set(false); this.error.set(errorText(err)); },
+        });
+    }
+
+    /** A small CSV reader: quoted fields, a header row, and the column names it expects. */
+    private parseCsv(text: string): Record<string, string>[] {
+        const clean = text.replace(/\r/g, '').split('\n').filter((line) => line.trim() !== '');
+        if (!clean.length) return [];
+        const split = (line: string): string[] => {
+            const out: string[] = [];
+            let value = '';
+            let quoted = false;
+            for (let i = 0; i < line.length; i += 1) {
+                const ch = line[i];
+                if (quoted) {
+                    if (ch === '"' && line[i + 1] === '"') { value += '"'; i += 1; }
+                    else if (ch === '"') quoted = false;
+                    else value += ch;
+                } else if (ch === '"') quoted = true;
+                else if (ch === ',') { out.push(value.trim()); value = ''; }
+                else value += ch;
+            }
+            out.push(value.trim());
+            return out;
+        };
+        // Header names arrive in whatever case and spacing the college typed, so each one
+        // is mapped onto the field the server reads.
+        const FIELDS: Record<string, string> = {
+            name: 'name', studentname: 'name', fullname: 'name',
+            rollno: 'rollNo', roll: 'rollNo', rollnumber: 'rollNo', enrollmentno: 'rollNo',
+            branch: 'branch', department: 'branch', dept: 'branch',
+            gradyear: 'gradYear', year: 'gradYear', graduationyear: 'gradYear', passingyear: 'gradYear',
+            cgpa: 'cgpa', backlogs: 'backlogs', activebacklogs: 'backlogs',
+            email: 'email', mail: 'email', password: 'password', pass: 'password',
+        };
+        const header = split(clean[0]).map((h) => FIELDS[h.toLowerCase().replace(/[^a-z]/g, '')] || '');
+        return clean.slice(1).map((line) => {
+            const cells = split(line);
+            const row: Record<string, string> = {};
+            header.forEach((key, i) => { if (key) row[key] = cells[i] ?? ''; });
+            return row;
+        });
+    }
+
     readonly students = signal<Student[]>([]);
     readonly queue = signal<CgpaQueueRow[]>([]);
     readonly error = signal('');
     readonly message = signal('');
     readonly rejecting = signal<string | null>(null);
-    readonly tab = signal<'students' | 'cgpa'>('students');
+    readonly tab = signal<'students' | 'cgpa' | 'add'>('students');
     rejectNote = '';
     // Signals, not plain fields: `filtered` is a computed, so a plain property it
     // reads never invalidates it and the list would ignore what was typed.

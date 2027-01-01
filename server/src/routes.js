@@ -20,6 +20,7 @@ import {
 import { sendEmail, sendSms, smtpConfigured, smsConfigured, appUrl, notificationInfo } from './notify.js';
 import { OTP_PURPOSES, issueOtp, consumeOtp, deliverOtp, auditOtp } from './otp.js';
 import { aptitudeRoutes } from './aptitude.js';
+import { answerQuestion } from './assistant.js';
 import { createZip } from './zip.js';
 import { readFileSync } from 'node:fs';
 
@@ -193,7 +194,7 @@ function applicationCard(app) {
     .map((s) => ({ skillId: s.skillId, name: findSkill(s.skillId)?.name, score: s.score }));
   return {
     ...app,
-    stageLabel: STAGE_LABELS[app.currentStage] || app.currentStage,
+    stageLabel: app.withdrawn ? 'Withdrawn by student' : (STAGE_LABELS[app.currentStage] || app.currentStage),
     nextStages: nextStagesFor(app).map((s) => ({ stage: s, label: STAGE_LABELS[s] })),
     drive: drive ? {
       id: drive.id, roleTitle: drive.roleTitle, ctc: drive.ctc, tenantId: drive.tenantId,
@@ -225,6 +226,51 @@ function applicationCard(app) {
 // ---------------------------------------------------------------- auth
 api.get('/public/plans', (_req, res) => {
   res.json({ plans: db.plans.map(({ status, ...plan }) => plan) });
+});
+
+// ---------------------------------------------------------------- public job search
+// The home page's job search reads this: open drives across every college, with the
+// facts a candidate needs before signing in. Nothing here is personal.
+api.get('/public/jobs', (req, res) => {
+  const text = String(req.query.q || '').trim().toLowerCase();
+  const place = String(req.query.where || '').trim().toLowerCase();
+  const rows = db.drives
+    .filter((d) => d.status === 'open')
+    .map((d) => {
+      const company = findCompany(d.companyId);
+      const tenant = findTenant(d.tenantId);
+      return {
+        id: d.id,
+        roleTitle: d.roleTitle,
+        category: d.category || '',
+        ctc: Number(d.ctc) || 0,
+        company: company ? company.name : 'Company',
+        companyIndustry: company ? company.industry : '',
+        college: tenant ? tenant.name : '',
+        city: (tenant && tenant.city) || '',
+        seats: Number(d.seats) || 1,
+        minCgpa: Number(d.minCgpa) || 0,
+        maxBacklogs: Number(d.maxBacklogs) || 0,
+        branches: Array.isArray(d.allowedBranches) ? d.allowedBranches : [],
+        gradYear: Number(d.gradYear) || 0,
+        requiresAptitude: d.requiresAptitude !== false,
+        deadline: d.deadline,
+        description: String(d.description || '').slice(0, 400),
+      };
+    })
+    .filter((r) => {
+      if (text) {
+        const hay = `${r.roleTitle} ${r.company} ${r.category} ${r.companyIndustry} ${r.branches.join(' ')}`.toLowerCase();
+        if (!hay.includes(text)) return false;
+      }
+      if (place) {
+        const hay = `${r.city} ${r.college}`.toLowerCase();
+        if (!hay.includes(place)) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => String(a.deadline).localeCompare(String(b.deadline)));
+  res.json({ jobs: rows, count: rows.length });
 });
 
 api.get('/public/tenants', (_req, res) => {
@@ -284,6 +330,12 @@ api.post('/auth/login', (req, res) => {
 });
 
 
+// ---------------------------------------------------------------- assistant
+api.post('/assistant/ask', authenticate, (req, res) => {
+  const question = String(req.body?.question || '').slice(0, 300);
+  res.json(answerQuestion(question, { user: req.user, tenantId: req.tenantId }));
+});
+
 // ---------------------------------------------------------------- notifications
 // Every notification is fired without awaiting it: a dead SMTP server must never
 // stop a stage change, an offer or a badge decision from being saved.
@@ -319,6 +371,55 @@ function assetOnDisk(asset) {
   return asset;
 }
 
+/** One row in the bell menu for one user. Mail is separate: this is the in-app copy. */
+/** Writes one announcement into every recipient's bell and says how many got it. */
+function announceTo(row, users) {
+  let reached = 0;
+  for (const user of users) {
+    if (!user || user.status !== 'active') continue;
+    notifyUser(user.id, {
+      title: `Announcement: ${row.title}`,
+      body: row.message,
+      kind: 'announcement',
+      link: '',
+      tenantId: row.tenantId || user.tenantId || null,
+    });
+    reached += 1;
+  }
+  return reached;
+}
+
+/**
+ * Starts the six-digit check on a self-signup account.
+ *
+ * With SMTP configured the code is emailed and the account waits for it. With no mail
+ * settings on this machine the account is usable straight away and the step is skipped,
+ * exactly the way notifications fall back to the console: a missing mailbox must never
+ * block a registration. `OTP_TEST_HOOK=1` in development returns the code to the page.
+ */
+async function startEmailVerification(user, { tenantId = null } = {}) {
+  const code = issueOtp('register', user.email);
+  const sent = await deliverOtp({ purpose: 'register', email: user.email, code, tenantId });
+  if (sent.delivery === 'email' || sent.delivery === 'test-hook') {
+    user.emailVerified = false;
+    return { required: true, delivery: sent.delivery, devCode: sent.devCode || null, expiresInMinutes: sent.expiresInMinutes };
+  }
+  user.emailVerified = true;
+  user.emailVerificationSkipped = sent.delivery;
+  console.log(`[auth] no mail settings on this machine: email verification skipped for ${user.email}`);
+  return { required: false, delivery: 'console', devCode: null, expiresInMinutes: sent.expiresInMinutes };
+}
+
+function notifyUser(userId, { title, body = '', kind = 'info', link = '', tenantId = null }) {
+  if (!userId) return;
+  db.notifications.push({
+    id: nextId('ntf'), userId, tenantId: tenantId || null,
+    title: String(title || '').slice(0, 160),
+    body: String(body || '').slice(0, 400),
+    kind, link, createdAt: new Date().toISOString(), readAt: null,
+  });
+}
+
 /** Mails every placement officer of a college. */
 function mailTenantTpos(tenantId, subject, body, event) {
   for (const tpo of db.users.filter((u) => u.tenantId === tenantId && u.role === 'tpo')) {
@@ -345,6 +446,7 @@ function notifyDrivePosted(drive, tenantId) {
       'You are getting this because you opted in to placement at your college.',
     ].join('\n');
     sendEmail({ to: user.email, subject: `New drive: ${line}`, text: body, tenantId, actorUserId: null, event: 'drive.posted.student' }).catch(() => {});
+    notifyUser(user.id, { title: `New drive: ${line}`, body: `CTC ${drive.ctc} LPA. Applications close ${String(drive.deadline).slice(0, 10)}.`, kind: 'drive', link: '/student/drives', tenantId });
   }
   const tpos = db.users.filter((u) => u.tenantId === tenantId && u.role === 'tpo');
   for (const tpo of tpos) {
@@ -357,6 +459,7 @@ function notifyDrivePosted(drive, tenantId) {
       `Open the drive: ${appLink()}/tpo/drives`,
     ].join('\n');
     sendEmail({ to: tpo.email, subject: `Drive posted: ${line}`, text: body, tenantId, actorUserId: null, event: 'drive.posted.tpo' }).catch(() => {});
+    notifyUser(tpo.id, { title: `Drive posted: ${line}`, body: `${company?.name || 'A company'} is hiring at ${tenant?.name || 'your college'}.`, kind: 'drive', link: '/tpo/drives', tenantId });
   }
 }
 
@@ -368,6 +471,7 @@ function notifyStageChange(application, from, to) {
     `Open the app: ${appUrl()}/student/applications`,
   ].join('\n');
   mailStudent(application, `Application update: ${label}`, body, 'application.stage_changed');
+  notifyUser(contactOf(application).user?.id, { title: `Application update: ${label}`, body: `${driveLine(application)} moved to ${label}.`, kind: 'application', link: '/student/applications', tenantId: application.tenantId });
   if (to === 'offer_extended') {
     const ctc = application.offer?.ctc ? ` The offer is ${application.offer.ctc} LPA.` : '';
     mailStudent(application, `Offer extended: ${driveLine(application)}`, `An offer has been extended for ${driveLine(application)}.${ctc}\n\nRespond in the app: ${appUrl()}/student/applications`, 'offer.extended');
@@ -384,6 +488,7 @@ function notifyRoundScheduled(application, round) {
     `Open the app: ${appUrl()}/student/applications`,
   ].join('\n');
   mailStudent(application, `Interview scheduled: ${driveLine(application)}`, body, 'round.scheduled');
+  notifyUser(contactOf(application).user?.id, { title: `Interview scheduled`, body: `${driveLine(application)}: ${STAGE_LABELS[round.stageName] || round.stageName} on ${when}.`, kind: 'interview', link: '/student/applications', tenantId: application.tenantId });
 }
 
 function notifyOfferResponse(application, accepted) {
@@ -397,6 +502,7 @@ function notifyOfferResponse(application, accepted) {
     `Open the app: ${appUrl()}/recruiter/pipeline`,
   ].join('\n');
   sendEmail({ to: recruiter.email, subject: `Offer ${accepted ? 'accepted' : 'declined'}: ${driveLine(application)}`, text: body, tenantId: application.tenantId, event: accepted ? 'offer.accepted' : 'offer.declined' }).catch(() => {});
+  notifyUser(recruiter.id, { title: `Offer ${accepted ? 'accepted' : 'declined'}`, body: `${studentUser?.name || 'A candidate'} ${accepted ? 'accepted' : 'declined'} the offer for ${driveLine(application)}.`, kind: 'offer', link: '/recruiter/pipeline', tenantId: application.tenantId });
 }
 
 function notifyBadge(row, status) {
@@ -760,7 +866,7 @@ api.post('/auth/register-college', async (req, res) => {
   });
 });
 
-api.post('/auth/register-student', (req, res) => {
+api.post('/auth/register-student', async (req, res) => {
   const body = req.body || {};
   const tenantId = clean(body.tenantId);
   const name = clean(body.name);
@@ -807,6 +913,16 @@ api.post('/auth/register-student', (req, res) => {
   db.students.push(student);
   audit({ tenantId, actorUserId: user.id, action: 'student.registered', entityType: 'student', entityId: student.id, metadata: { rollNo, branch, gradYear } });
 
+  const check = await startEmailVerification(user, { tenantId });
+  if (check.required) {
+    return res.status(201).json({
+      requiresVerification: true, email, role: 'student',
+      delivery: check.delivery, expiresInMinutes: check.expiresInMinutes,
+      message: 'We emailed a six-digit code to finish setting up your account.',
+      ...(check.devCode ? { devCode: check.devCode, testHook: true } : {}),
+    });
+  }
+
   const token = createSession(user.id);
   res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'lax', maxAge: 8 * 60 * 60 * 1000 });
   res.status(201).json({ token, user: publicUser(user), tenant: publicTenant(tenant), subscription: planOf(tenantId) });
@@ -837,6 +953,8 @@ const publicMentorCard = (mentor) => ({
   name: mentor.name,
   expertise: mentor.expertise || [],
   ratePerSession: mentor.ratePerSession,
+  rating: mentor.rating ?? null,
+  ratingsCount: mentor.ratingsCount ?? 0,
   bio: mentor.bio || '',
   slots: (mentor.slots || [])
     .filter((slot) => !db.bookings.some((b) => b.slotId === slot.id && ['HELD', 'RELEASED'].includes(b.status)))
@@ -870,7 +988,7 @@ api.get('/public/colleges', (_req, res) => {
   res.json({ colleges });
 });
 
-api.post('/auth/register-recruiter', (req, res) => {
+api.post('/auth/register-recruiter', async (req, res) => {
   const body = req.body || {};
   const companyName = clean(body.companyName);
   const website = clean(body.website);
@@ -913,6 +1031,15 @@ api.post('/auth/register-recruiter', (req, res) => {
       '', `Approve or decline it: ${appLink()}/tpo/recruiters`,
     ].join('\n'), 'recruiter.requested.tpo');
   }
+  const check = await startEmailVerification(user, { tenantId: null });
+  if (check.required) {
+    return res.status(201).json({
+      requiresVerification: true, email, role: 'recruiter',
+      delivery: check.delivery, expiresInMinutes: check.expiresInMinutes,
+      message: 'We emailed a six-digit code to finish setting up your account.',
+      ...(check.devCode ? { devCode: check.devCode, testHook: true } : {}),
+    });
+  }
   const token = createSession(user.id);
   res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'lax', maxAge: 8 * 60 * 60 * 1000 });
   res.status(201).json({ token, user: publicUser(user), colleges: db.recruiterLinks.filter((l) => l.userId === user.id).map(linkCard) });
@@ -922,7 +1049,7 @@ api.post('/auth/register-recruiter', (req, res) => {
 // A mentor signs up like a recruiter does: the account is created at once, but the
 // profile starts pending and the platform administrator approves it. A pending
 // mentor cannot sign in, and students never see one (the public list reads active).
-api.post('/auth/register-mentor', (req, res) => {
+api.post('/auth/register-mentor', async (req, res) => {
   const body = req.body || {};
   const name = clean(body.name);
   const email = completeEmail(body.email).toLowerCase();
@@ -951,6 +1078,15 @@ api.post('/auth/register-mentor', (req, res) => {
   };
   db.mentors.push(mentor);
   audit({ tenantId: null, actorUserId: user.id, action: 'mentor.requested', entityType: 'mentor', entityId: mentor.id, metadata: { name, expertise, rate } });
+  const check = await startEmailVerification(user, { tenantId: null });
+  if (check.required) {
+    return res.status(201).json({
+      requiresVerification: true, email, role: 'mentor',
+      delivery: check.delivery, expiresInMinutes: check.expiresInMinutes,
+      message: 'We emailed a six-digit code to confirm your address. After that the platform administrator reviews the profile.',
+      ...(check.devCode ? { devCode: check.devCode, testHook: true } : {}),
+    });
+  }
   res.status(201).json({
     mentor: { id: mentor.id, name: mentor.name, email: mentor.email, expertise: mentor.expertise, ratePerSession: mentor.ratePerSession, status: mentor.status },
     message: 'Your mentor account is under review. The platform administrator approves new mentors; you can sign in once it is approved.',
@@ -978,6 +1114,9 @@ api.post('/recruiter/colleges', authenticate, requireRole('recruiter'), (req, re
       `${req.user.name || 'A recruiter'} from ${findCompany(req.user.companyId)?.name || 'a company'} asked to hire at ${tenant.name}.`,
       '', `Approve or decline it: ${appLink()}/tpo/recruiters`,
     ].join('\n'), 'recruiter.requested.tpo');
+    for (const tpo of db.users.filter((u) => u.tenantId === tenantId && u.role === 'tpo')) {
+      notifyUser(tpo.id, { title: `New recruiter request: ${findCompany(req.user.companyId)?.name || 'a company'}`, body: `${req.user.name || 'A recruiter'} asked to hire at ${tenant.name}.`, kind: 'recruiter', link: '/tpo/recruiters', tenantId });
+    }
     added.push(linkCard(row));
   }
   if (!added.length) return res.status(409).json({ error: 'You already asked those colleges' });
@@ -1165,10 +1304,88 @@ api.post('/admin/announcements', authenticate, requireRole('super_admin'), (req,
   const message = String(req.body?.message || '').trim();
   if (title.length < 3) return res.status(422).json({ error: 'Give the announcement a title' });
   if (message.length < 5) return res.status(422).json({ error: 'Write the announcement text' });
-  const row = { id: nextId('ann'), title, message, authorName: req.user.name, createdAt: new Date().toISOString() };
+  const row = {
+    id: nextId('ann'), title, message, authorName: req.user.name,
+    tenantId: null, audience: 'platform', createdAt: new Date().toISOString(),
+  };
   db.announcements.push(row);
-  audit({ tenantId: null, actorUserId: req.user.id, action: 'announcement.published', entityType: 'announcement', entityId: row.id, metadata: { title } });
-  res.status(201).json({ announcement: row });
+  // An announcement nobody can see is not an announcement: every active account gets
+  // it in the bell, whatever its role.
+  const reached = announceTo(row, db.users.filter((u) => u.status === 'active'));
+  audit({ tenantId: null, actorUserId: req.user.id, action: 'announcement.published', entityType: 'announcement', entityId: row.id, metadata: { title, audience: 'platform', reached } });
+  res.status(201).json({ announcement: row, reached });
+});
+
+// What a signed-in user may read: platform announcements and its own college's.
+api.get('/announcements', authenticate, (req, res) => {
+  const rows = db.announcements
+    .filter((a) => !a.tenantId || a.tenantId === req.tenantId)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, 30);
+  res.json({ announcements: rows });
+});
+
+// ---------------------------------------------------------------- college announcements
+// A placement cell writes to its own students; the platform announcement above stays
+// the super admin's. Same bell, different audience.
+api.get('/tpo/announcements', authenticate, requireRole('tpo'), (req, res) => {
+  const rows = db.announcements
+    .filter((a) => a.tenantId === req.tenantId)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, 30);
+  res.json({ announcements: rows });
+});
+
+api.post('/tpo/announcements', authenticate, requireRole('tpo'), (req, res) => {
+  const title = String(req.body?.title || '').trim();
+  const message = String(req.body?.message || '').trim();
+  if (title.length < 3) return res.status(422).json({ error: 'Give the announcement a title' });
+  if (message.length < 5) return res.status(422).json({ error: 'Write the announcement text' });
+  const tenant = findTenant(req.tenantId);
+  const row = {
+    id: nextId('ann'), title, message, authorName: req.user.name,
+    tenantId: req.tenantId, audience: 'college', createdAt: new Date().toISOString(),
+  };
+  db.announcements.push(row);
+  const reached = announceTo(row, db.users.filter((u) => u.tenantId === req.tenantId && u.role === 'student'));
+  audit({ tenantId: req.tenantId, actorUserId: req.user.id, action: 'announcement.published', entityType: 'announcement', entityId: row.id, metadata: { title, audience: 'college', reached } });
+  res.status(201).json({ announcement: row, reached, college: tenant?.name || '' });
+});
+
+// ---------------------------------------------------------------- company verification
+// A company record starts as pending. Until now nothing could ever change that, so the
+// field was decoration; the platform administrator decides here, and the recruiter is told.
+api.get('/admin/companies', authenticate, requireRole('super_admin'), (_req, res) => {
+  const rows = db.companies.map((c) => ({
+    id: c.id, name: c.name, industry: c.industry || '', website: c.website || '',
+    verifiedStatus: c.verifiedStatus || 'pending',
+    drives: db.drives.filter((d) => d.companyId === c.id).length,
+    recruiters: db.users.filter((u) => u.companyId === c.id && u.role === 'recruiter').map((u) => ({ id: u.id, name: u.name, email: u.email })),
+  })).sort((a, b) => (a.verifiedStatus === b.verifiedStatus ? a.name.localeCompare(b.name) : a.verifiedStatus === 'pending' ? -1 : 1));
+  res.json({ companies: rows, pending: rows.filter((c) => c.verifiedStatus === 'pending').length });
+});
+
+api.post('/admin/companies/:id/verify', authenticate, requireRole('super_admin'), (req, res) => {
+  const company = findCompany(req.params.id);
+  if (!company) return res.status(404).json({ error: 'Company not found' });
+  const status = String(req.body?.status || '');
+  if (!['verified', 'rejected', 'pending'].includes(status)) return res.status(422).json({ error: 'Status must be verified, rejected or pending' });
+  company.verifiedStatus = status;
+  company.verifiedAt = new Date().toISOString();
+  company.verifiedBy = req.user.id;
+  audit({ tenantId: null, actorUserId: req.user.id, action: `company.${status}`, entityType: 'company', entityId: company.id, metadata: { name: company.name } });
+  for (const recruiter of db.users.filter((u) => u.companyId === company.id && u.role === 'recruiter')) {
+    notifyUser(recruiter.id, {
+      title: status === 'verified' ? 'Company verified' : status === 'rejected' ? 'Company verification declined' : 'Company verification is pending',
+      body: status === 'verified'
+        ? `${company.name} is verified on the platform.`
+        : status === 'rejected'
+          ? `The platform administrator could not verify ${company.name}.`
+          : `${company.name} is back in the verification queue.`,
+      kind: 'company', link: '/recruiter/profile', tenantId: null,
+    });
+  }
+  res.json({ company: { id: company.id, name: company.name, verifiedStatus: company.verifiedStatus } });
 });
 
 api.get('/admin/drives', authenticate, requireRole('super_admin'), (_req, res) => {
@@ -1302,6 +1519,11 @@ function canReadResume(req, student) {
   if (!student) return false;
   if (req.user.role === 'student') return findStudentByUser(req.user.id)?.id === student.id;
   if (req.user.role === 'tpo') return student.tenantId === req.tenantId;
+  if (req.user.role === 'mentor') {
+    // A mentor may open the resume of a student who booked a session with them.
+    const mentor = findMentorByUser(req.user.id);
+    return !!mentor && db.bookings.some((b) => b.mentorId === mentor.id && b.studentUserId === student.userId);
+  }
   if (req.user.role === 'recruiter') {
     return db.applications.some((a) => {
       if (a.studentId !== student.id) return false;
@@ -1593,6 +1815,90 @@ api.patch('/students/:id', authenticate, requireRole('tpo'), (req, res) => {
   if (req.body?.profileVerified != null) student.profileVerified = !!req.body.profileVerified;
   audit({ tenantId: req.tenantId, actorUserId: req.user.id, action: 'student.profile_verified', entityType: 'student', entityId: student.id, metadata: { verified: student.profileVerified } });
   res.json({ student: studentCard(student) });
+});
+
+// ---------------------------------------------------------------- the college enrols its own students
+// A placement cell adds a fresher who has not signed up, or uploads the whole batch
+// from a CSV. The CGPA the officer types is the approved one: the officer is the one
+// who checks the marksheet.
+const STUDENT_BRANCHES = ['CSE', 'IT', 'ECE', 'MECH', 'CIVIL', 'DESIGN', 'BCOM', 'BBA'];
+const newPassword = () => `${Math.random().toString(36).slice(2, 8)}${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+
+function addStudentFor(req, input = {}) {
+  const tenantId = req.tenantId;
+  const tenant = findTenant(tenantId);
+  if (!tenant) return { error: 'College not found' };
+  if (tenant.status !== 'active') return { error: `${tenant.name} is suspended` };
+  const name = clean(input.name);
+  const rollNo = clean(input.rollNo).toUpperCase();
+  const branch = clean(input.branch).toUpperCase();
+  const gradYear = Number(input.gradYear);
+  const cgpa = Number(input.cgpa);
+  const backlogs = Number(input.backlogs || 0);
+  const email = completeEmail(input.email).toLowerCase();
+  const password = String(input.password || '').trim() || newPassword();
+  if (name.length < 3) return { error: 'Enter the full name' };
+  if (!/^[A-Z0-9-]{3,16}$/.test(rollNo)) return { error: 'Roll number must be 3 to 16 letters, digits or dashes' };
+  if (!branch) return { error: 'Pick a branch' };
+  if (!STUDENT_BRANCHES.includes(branch)) return { error: `Branch must be one of ${STUDENT_BRANCHES.join(', ')}` };
+  if (!Number.isFinite(gradYear) || gradYear < 2020 || gradYear > 2035) return { error: 'Graduation year must be between 2020 and 2035' };
+  if (!Number.isFinite(cgpa) || cgpa < 0 || cgpa > 10) return { error: 'CGPA must be between 0 and 10' };
+  if (!Number.isFinite(backlogs) || backlogs < 0 || backlogs > 20) return { error: 'Active backlogs must be between 0 and 20' };
+  if (!emailOk(email)) return { error: 'Enter a valid email address' };
+  if (password.length < 6) return { error: 'The starting password needs at least 6 characters' };
+  if (db.users.some((u) => u.tenantId === tenantId && u.email.toLowerCase() === email)) return { error: 'That email is already registered at this college' };
+  if (db.students.some((s) => s.tenantId === tenantId && s.rollNo.toUpperCase() === rollNo)) return { error: 'That roll number is already registered at this college' };
+  const sub = db.subscriptions.find((s) => s.tenantId === tenantId && ['active', 'trial'].includes(s.status));
+  const plan = sub ? findPlan(sub.planId) : null;
+  if (plan && db.students.filter((s) => s.tenantId === tenantId).length >= plan.maxStudents) {
+    return { error: `${tenant.name} has reached its ${plan.maxStudents} student limit on the ${plan.name} plan` };
+  }
+  const now = new Date().toISOString();
+  const user = {
+    id: nextId('u'), tenantId, role: 'student', email, name, passwordHash: hashPassword(password),
+    status: 'active', createdAt: now, emailVerified: true, addedBy: req.user.id,
+  };
+  db.users.push(user);
+  const student = {
+    id: nextId('s'), tenantId, userId: user.id, rollNo, branch, gradYear, cgpa, backlogs,
+    phone: '', resumeUrl: '', headline: '', profileVerified: false,
+    // The officer entered and checked this CGPA, so it is already approved.
+    cgpaStatus: 'approved', cgpaSubmittedAt: now, cgpaDecidedAt: now, cgpaDecidedBy: req.user.id,
+    marksheet: null, createdAt: now, addedBy: req.user.id,
+  };
+  db.students.push(student);
+  audit({ tenantId, actorUserId: req.user.id, action: 'student.added_by_college', entityType: 'student', entityId: student.id, metadata: { rollNo, branch, gradYear, source: input.source || 'single' } });
+  return { student, password };
+}
+
+api.post('/tpo/students', authenticate, requireRole('tpo'), (req, res) => {
+  const out = addStudentFor(req, req.body || {});
+  if (out.error) return res.status(422).json({ error: out.error });
+  res.status(201).json({
+    student: studentCard(out.student),
+    tempPassword: out.password,
+    message: `${out.student.rollNo} added to ${findTenant(req.tenantId)?.name || 'the college'}.`,
+  });
+});
+
+api.post('/tpo/students/bulk', authenticate, requireRole('tpo'), (req, res) => {
+  const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
+  if (!rows.length) return res.status(422).json({ error: 'The file has no rows to import.' });
+  if (rows.length > 500) return res.status(422).json({ error: 'Import up to 500 students at a time. Split the file and try again.' });
+  const results = [];
+  let added = 0;
+  rows.forEach((row, i) => {
+    const out = addStudentFor(req, { ...row, source: 'bulk' });
+    // The line number is the row's line in the uploaded file, header included.
+    if (out.error) {
+      results.push({ line: i + 2, rollNo: clean(row.rollNo).toUpperCase(), name: clean(row.name), ok: false, error: out.error });
+      return;
+    }
+    added += 1;
+    results.push({ line: i + 2, rollNo: out.student.rollNo, name: clean(row.name), ok: true, error: null, tempPassword: out.password });
+  });
+  audit({ tenantId: req.tenantId, actorUserId: req.user.id, action: 'student.bulk_imported', entityType: 'tenant', entityId: req.tenantId, metadata: { rows: rows.length, added, failed: rows.length - added } });
+  res.status(added ? 201 : 200).json({ added, failed: rows.length - added, results });
 });
 
 // ---------------------------------------------------------------- CGPA approval
@@ -1942,12 +2248,19 @@ api.post('/drives/:id/apply', authenticate, requireRole('student'), requireActiv
   audit({ tenantId: student.tenantId, actorUserId: req.user.id, action: 'application.created', entityType: 'application', entityId: application.id, metadata: { drive: drive.roleTitle } });
   // The recruiter and the placement cell hear about every new application by mail.
   const appliedLine = `${req.user.name || 'A student'} applied for ${drive.roleTitle} at ${findCompany(drive.companyId)?.name || 'the company'}.`;
+  const today = new Date().toISOString().slice(0, 10);
+  const todayCount = db.applications.filter((a) => a.driveId === drive.id && String(a.appliedAt).slice(0, 10) === today).length;
+  const todayLine = `Aaj is drive pe ${todayCount} application${todayCount === 1 ? '' : 's'} hain.`;
   mailUser(drive.createdBy, `New application: ${drive.roleTitle}`, [
-    appliedLine, '', `Open the applicants list: ${appLink()}/recruiter/applicants`,
+    appliedLine, todayLine, '', `Open the applicants list: ${appLink()}/recruiter/applicants`,
   ].join('\n'), 'application.received.recruiter', student.tenantId);
   mailTenantTpos(student.tenantId, `New application: ${drive.roleTitle}`, [
-    appliedLine, '', `Open the drive: ${appLink()}/tpo/drives`,
+    appliedLine, todayLine, '', `Open the drive: ${appLink()}/tpo/drives`,
   ].join('\n'), 'application.received.tpo');
+  notifyUser(drive.createdBy, { title: `New application: ${drive.roleTitle}`, body: `${appliedLine} ${todayLine}`, kind: 'application', link: '/recruiter/applicants', tenantId: student.tenantId });
+  for (const tpo of db.users.filter((u) => u.tenantId === student.tenantId && u.role === 'tpo')) {
+    notifyUser(tpo.id, { title: `New application: ${drive.roleTitle}`, body: `${appliedLine} ${todayLine}`, kind: 'application', link: '/tpo/drives', tenantId: student.tenantId });
+  }
   res.status(201).json({ application: applicationCard(application) });
 });
 
@@ -2059,6 +2372,57 @@ api.patch('/applications/:id/stage', authenticate, requireRole('tpo', 'recruiter
   const result = moveApplication(req, app, req.body?.to);
   if (!result.ok) return res.status(result.status).json(result.body);
   res.json({ application: result.card });
+});
+
+// ---------------------------------------------------------------- a candidate withdrawing
+// Before an offer is on the table a student can take themselves out of a drive. The row
+// stays in the college's pipeline, marked withdrawn, so the officer keeps the history and
+// the recruiter hears about it. Nothing is deleted.
+const WITHDRAWABLE = ['applied', 'shortlisted', 'aptitude', 'technical', 'hr'];
+
+api.post('/applications/:id/withdraw', authenticate, requireRole('student'), (req, res) => {
+  const student = findStudentByUser(req.user.id);
+  const app = findApplication(req.params.id);
+  if (!student || !app || app.studentId !== student.id) return res.status(404).json({ error: 'Application not found' });
+  if (app.withdrawn) return res.status(409).json({ error: 'You have already withdrawn this application.' });
+  if (app.currentStage === 'offer_accepted') return res.status(409).json({ error: 'You have accepted the offer, so this application cannot be withdrawn.' });
+  if (!WITHDRAWABLE.includes(app.currentStage)) {
+    return res.status(409).json({
+      error: app.currentStage === 'rejected'
+        ? 'This application is already closed.'
+        : 'An offer has been extended. Decline the offer instead of withdrawing.',
+    });
+  }
+  const drive = findDrive(app.driveId);
+  const from = app.currentStage;
+  const now = new Date().toISOString();
+  app.withdrawn = true;
+  app.withdrawnAt = now;
+  app.currentStage = 'rejected';
+  app.status = 'withdrawn';
+  app.updatedAt = now;
+  app.stageHistory = Array.isArray(app.stageHistory) ? app.stageHistory : [];
+  app.stageHistory.push({
+    from, to: 'rejected', at: now, by: req.user.name || 'Student', byRole: 'student',
+    byUserId: req.user.id, note: 'Withdrawn by the student', withdrawn: true,
+  });
+  audit({ tenantId: app.tenantId, actorUserId: req.user.id, action: 'application.withdrawn', entityType: 'application', entityId: app.id, metadata: { from, drive: drive?.roleTitle || '' } });
+  const recruiter = drive?.createdBy ? findUser(drive.createdBy) : null;
+  if (recruiter) {
+    notifyUser(recruiter.id, {
+      title: 'Candidate withdrew',
+      body: `${req.user.name || 'A candidate'} withdrew from ${drive?.roleTitle || 'a drive'}.`,
+      kind: 'application', link: '/recruiter/applicants', tenantId: app.tenantId,
+    });
+  }
+  for (const tpo of db.users.filter((u) => u.tenantId === app.tenantId && u.role === 'tpo')) {
+    notifyUser(tpo.id, {
+      title: 'Candidate withdrew',
+      body: `${req.user.name || 'A candidate'} withdrew from ${drive?.roleTitle || 'a drive'}.`,
+      kind: 'application', link: '/tpo/pipeline', tenantId: app.tenantId,
+    });
+  }
+  res.json({ application: applicationCard(app) });
 });
 
 // Bulk shortlist (or any bulk move): each candidate goes through exactly the same
@@ -2398,6 +2762,8 @@ api.post('/mentors/bookings', authenticate, requireRole('student'), (req, res) =
   mailUser(result.booking.studentUserId, 'Mentor session booked', [
     sessionLine, '', `Your mentor is ${mentor.name || 'your mentor'}. Join from My mentors: ${appLink()}/student/mentors`,
   ].join('\n'), 'mentor.booking.student', req.tenant?.id ?? null);
+  notifyUser(result.booking.studentUserId, { title: 'Mentor session booked', body: sessionLine, kind: 'mentor', link: '/student/mentors' });
+  notifyUser(mentor.userId, { title: 'New mentor session booked', body: `${req.user.name || 'A student'} booked a session. ${sessionLine}`, kind: 'mentor', link: '/mentor' });
   mailUser(mentor.userId, 'New mentor session booked', [
     sessionLine, '', `${req.user.name || 'A student'} booked your slot. Join from your sessions page: ${appLink()}/mentor`,
   ].join('\n'), 'mentor.booking.mentor', req.tenant?.id ?? null);
@@ -2412,6 +2778,57 @@ api.get('/mentors/bookings', authenticate, (req, res) => {
     return res.json({ bookings: db.bookings.filter((b) => b.mentorId === mentor.id).map(bookingCard) });
   }
   res.json({ bookings: db.bookings.filter((b) => b.studentUserId === req.user.id).map(bookingCard) });
+});
+
+// ---------------------------------------------------------------- who the mentor is teaching
+// A booked session is the one place a mentor needs to know who is coming: their branch,
+// CGPA, verified skills and the resume they sent. Only a student they hold a booking with.
+api.get('/mentors/bookings/:id/student', authenticate, requireRole('mentor'), (req, res) => {
+  const mentor = findMentorByUser(req.user.id);
+  const booking = findBooking(req.params.id);
+  if (!mentor || !booking || booking.mentorId !== mentor.id) return res.status(404).json({ error: 'Booking not found' });
+  const student = db.students.find((s) => s.userId === booking.studentUserId);
+  if (!student) return res.status(404).json({ error: 'Student profile not found' });
+  const card = studentCard(student);
+  res.json({
+    student: {
+      id: card.id, name: card.name, email: card.email, rollNo: card.rollNo, branch: card.branch,
+      gradYear: card.gradYear, cgpa: card.cgpa, backlogs: card.backlogs, headline: card.headline || '',
+      phone: card.phone || '', readiness: card.readiness,
+      college: findTenant(student.tenantId)?.name || '',
+      skills: card.skills.filter((s) => s.badgeStatus === 'verified').map((s) => ({ name: s.skillName, score: s.score })),
+      resume: card.resume,
+    },
+    booking: bookingCard(booking),
+  });
+});
+
+// The student's side of a finished session: one rating, stored on the booking and averaged
+// onto the mentor so the card students see carries it.
+api.post('/mentors/bookings/:id/rate', authenticate, requireRole('student'), (req, res) => {
+  const booking = findBooking(req.params.id);
+  if (!booking || booking.studentUserId !== req.user.id) return res.status(404).json({ error: 'Booking not found' });
+  if (booking.status !== 'RELEASED') return res.status(409).json({ error: 'You can rate a session once it is finished and the fee is released.' });
+  if (booking.rating) return res.status(409).json({ error: 'You have already rated this session.' });
+  const stars = Math.round(Number(req.body?.stars));
+  if (!Number.isFinite(stars) || stars < 1 || stars > 5) return res.status(422).json({ error: 'Pick a rating from 1 to 5 stars' });
+  const comment = String(req.body?.comment || '').trim().slice(0, 300);
+  booking.rating = { stars, comment, at: new Date().toISOString(), byUserId: req.user.id };
+  const mentor = findMentor(booking.mentorId);
+  if (mentor) {
+    const rated = db.bookings.filter((b) => b.mentorId === mentor.id && b.rating);
+    mentor.rating = Math.round((rated.reduce((a, b) => a + b.rating.stars, 0) / rated.length) * 10) / 10;
+    mentor.ratingsCount = rated.length;
+  }
+  audit({ tenantId: booking.tenantId, actorUserId: req.user.id, action: 'booking.rated', entityType: 'booking', entityId: booking.id, metadata: { stars, mentor: mentor?.id || null } });
+  if (mentor) {
+    notifyUser(mentor.userId, {
+      title: `New ${stars}-star rating`,
+      body: comment || `A student rated your session ${stars} out of 5.`,
+      kind: 'mentor', link: '/mentor',
+    });
+  }
+  res.json({ booking: bookingCard(booking), mentorRating: mentor?.rating ?? null, ratingsCount: mentor?.ratingsCount ?? 0 });
 });
 
 api.post('/mentors/bookings/:id/join', authenticate, requireRole('student', 'mentor'), (req, res) => {
@@ -2442,6 +2859,27 @@ api.post('/mentors/bookings/:id/cancel', authenticate, requireRole('student'), (
     ].join('\n'), 'mentor.booking.cancelled.mentor', req.tenant?.id ?? null);
   }
   res.json({ booking: bookingCard(result.booking) });
+});
+
+// ---------------------------------------------------------------- notifications
+api.get('/notifications', authenticate, (req, res) => {
+  const mine = db.notifications.filter((n) => n.userId === req.user.id);
+  res.json({
+    notifications: mine.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 50),
+    unread: mine.filter((n) => !n.readAt).length,
+  });
+});
+
+api.post('/notifications/read', authenticate, (req, res) => {
+  const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String) : null;
+  let changed = 0;
+  for (const n of db.notifications) {
+    if (n.userId !== req.user.id || n.readAt) continue;
+    if (ids && !ids.includes(n.id)) continue;
+    n.readAt = new Date().toISOString();
+    changed += 1;
+  }
+  res.json({ ok: true, changed, unread: db.notifications.filter((n) => n.userId === req.user.id && !n.readAt).length });
 });
 
 // ---------------------------------------------------------------- analytics

@@ -56,12 +56,14 @@ export class AuthService {
         return this.api.registerCollege(body).pipe(tap((session: any) => { if (session?.token) this.apply(session); }));
     }
 
+    // A student or recruiter signup answers with `requiresVerification` and no session
+    // when the machine can send mail: the account opens once the code is confirmed.
     registerStudent(body: unknown) {
-        return this.api.registerStudent(body).pipe(tap((session) => this.apply(session)));
+        return this.api.registerStudent(body).pipe(tap((session: any) => { if (session?.token) this.apply(session); }));
     }
 
     registerRecruiter(body: unknown) {
-        return this.api.registerRecruiter(body).pipe(tap((session) => this.apply(session)));
+        return this.api.registerRecruiter(body).pipe(tap((session: any) => { if (session?.token) this.apply(session); }));
     }
 
     /** Checks an emailed code; a confirmed registration or sign-in code carries a session. */

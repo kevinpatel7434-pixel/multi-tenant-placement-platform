@@ -160,7 +160,7 @@ export class LoginComponent implements OnInit {
 
     /** 'login' shows the sign-in form beside the information panel; 'register' trades their places. */
     readonly mode = signal<'login' | 'register'>('login');
-    readonly demoOpen = signal(true);
+    readonly demoOpen = signal(false);
     readonly tenants = signal<Tenant[]>([]);
     readonly error = signal('');
     readonly busy = signal(false);

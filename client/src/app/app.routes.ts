@@ -20,6 +20,7 @@ export const routes: Routes = [
     { path: 'register', canActivate: [guestGuard], loadComponent: () => import('./pages/register/register.component').then((m) => m.RegisterComponent) },
     // Public mentor pages: the list and a single session are readable without an
     // account. Booking inside them needs a signed-in student.
+    { path: 'jobs', loadComponent: () => import('./pages/public/jobs.component').then((m) => m.PublicJobsComponent) },
     { path: 'mentors', loadComponent: () => import('./pages/public/mentors.component').then((m) => m.PublicMentorsComponent) },
     { path: 'mentors/:id', loadComponent: () => import('./pages/public/mentor-detail.component').then((m) => m.PublicMentorDetailComponent) },
     { path: 'reset-password', canActivate: [guestGuard], loadComponent: () => import('./pages/reset-password/reset-password.component').then((m) => m.ResetPasswordComponent) },

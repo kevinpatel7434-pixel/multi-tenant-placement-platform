@@ -1,7 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { ApiService, errorText } from '../../core/api.service';
+import { ApiService, CollegeAnnouncement, errorText } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { Analytics, Application, AuditLog, Tenant } from '../../core/models';
 import { IconComponent } from '../../core/icon.component';
@@ -151,6 +151,35 @@ import { morphAction } from '../../core/micro';
             </div>
 
             }
+
+            <div class="card" style="margin-bottom: 14px">
+                <div class="card-head">
+                    <div>
+                        <h2>Announce to your students</h2>
+                        <div class="card-title-note">A message from this placement cell lands in every student's bell at this college. The platform administrator's announcements reach every college.</div>
+                    </div>
+                    <span class="right chip">{{ announcements().length }} sent</span>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="field"><label class="label">Title</label><input class="input" [(ngModel)]="announcement.title" name="tpoAnnTitle" placeholder="Aptitude test on Monday" /></div>
+                    </div>
+                    <div class="field"><label class="label">Message</label><textarea class="textarea" [(ngModel)]="announcement.message" name="tpoAnnMessage" placeholder="The general aptitude test opens at 10 AM on Monday in Lab 3. Carry your ID card."></textarea></div>
+                    <button type="button" class="btn" [disabled]="publishing()" (click)="publishAnnouncement()">
+                        <app-icon name="add"></app-icon>{{ publishing() ? 'Sending...' : 'Send to my students' }}
+                    </button>
+                    @if (announceMessage()) { <span class="chip ok" style="margin-left: 8px">{{ announceMessage() }}</span> }
+                    <div class="stack" style="margin-top: 12px">
+                        @for (a of announcements().slice(0, 4); track a.id) {
+                            <div>
+                                <div class="tiny cell-strong">{{ a.title }}</div>
+                                <div class="tiny muted">{{ a.message }}</div>
+                                <div class="tiny muted">{{ a.authorName }} · {{ a.createdAt.slice(0, 16).replace('T', ' ') }}</div>
+                            </div>
+                        } @empty { <div class="tiny muted">Nothing sent to your students yet.</div> }
+                    </div>
+                </div>
+            </div>
 
             @if (insights()) {
             <div class="split wide" style="margin-bottom: 14px">
@@ -314,6 +343,27 @@ export class TpoDashboardComponent implements OnInit {
     readonly auth = inject(AuthService);
     readonly d = signal<Analytics | null>(null);
     readonly logs = signal<AuditLog[]>([]);
+    // The placement cell writing to its own students: same bell the platform uses.
+    readonly announcements = signal<CollegeAnnouncement[]>([]);
+    readonly publishing = signal(false);
+    readonly announceMessage = signal('');
+    announcement = { title: '', message: '' };
+
+    publishAnnouncement(): void {
+        this.error.set('');
+        this.announceMessage.set('');
+        this.publishing.set(true);
+        this.api.publishCollegeAnnouncement(this.announcement).subscribe({
+            next: (res) => {
+                this.publishing.set(false);
+                this.announcements.set([res.announcement, ...this.announcements()]);
+                this.announcement = { title: '', message: '' };
+                this.announceMessage.set(`Sent to ${res.reached} student${res.reached === 1 ? '' : 's'} at ${res.college || 'your college'}.`);
+                setTimeout(() => this.announceMessage.set(''), 5000);
+            },
+            error: (err) => { this.publishing.set(false); this.error.set(errorText(err)); },
+        });
+    }
     readonly apps = signal<Application[]>([]);
     readonly error = signal('');
     readonly saved = signal(false);
@@ -374,6 +424,7 @@ export class TpoDashboardComponent implements OnInit {
         this.api.auditLogs().subscribe({ next: (res) => this.logs.set(res.logs) });
         this.api.applications().subscribe({ next: (res) => this.apps.set(res.applications) });
         this.api.tenant().subscribe({ next: (res) => this.fillSettings(res.tenant) });
+        this.api.tpoAnnouncements().subscribe({ next: (res) => this.announcements.set(res.announcements), error: () => undefined });
     }
 
     private fillSettings(tenant: Tenant): void {

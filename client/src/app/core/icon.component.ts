@@ -3,9 +3,18 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 /* One inline SVG icon set for the whole app: hand-drawn 24x24 paths, stroked
    with currentColor at 1.75 so an icon takes the colour of the button or nav
    link it sits in. No icon library and no icon font. */
-export type IconName = 'dashboard' | 'students' | 'drives' | 'verification' | 'pipeline' | 'plans' | 'profile' | 'skills' | 'jobboard' | 'applications' | 'applicants' | 'colleges' | 'upload' | 'download' | 'export' | 'add' | 'delete' | 'edit' | 'save' | 'signout' | 'signin' | 'sun' | 'moon' | 'view' | 'open' | 'replace' | 'submit' | 'check' | 'close' | 'arrowright' | 'clock' | 'play' | 'star' | 'ban' | 'refresh' | 'checkcircle' | 'search';
+export type IconName = 'dashboard' | 'students' | 'drives' | 'verification' | 'pipeline' | 'plans' | 'profile' | 'skills' | 'jobboard' | 'applications' | 'applicants' | 'colleges' | 'upload' | 'download' | 'export' | 'add' | 'delete' | 'edit' | 'save' | 'signout' | 'signin' | 'sun' | 'moon' | 'view' | 'open' | 'replace' | 'submit' | 'check' | 'close' | 'arrowright' | 'clock' | 'play' | 'star' | 'ban' | 'refresh' | 'checkcircle' | 'search' | 'bell' | 'menu';
 
 const ICONS: Record<IconName, string[]> = {
+    menu: [
+        'M4 7h16',
+        'M4 12h16',
+        'M4 17h16',
+    ],
+    bell: [
+        'M18 8.5a6 6 0 1 0-12 0c0 5.2-1.6 6.5-1.6 6.5h15.2S18 13.7 18 8.5',
+        'M13.7 19.2a2 2 0 0 1-3.4 0',
+    ],
     search: [
         'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14',
         'M16.4 16.4 21 21',

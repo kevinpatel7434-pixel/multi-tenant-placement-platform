@@ -1,6 +1,6 @@
 // In-memory data store for the multi-tenant campus placement platform.
 // Every tenant-owned row carries tenant_id; the API derives it from the session.
-import { scryptSync, randomBytes, timingSafeEqual, randomUUID } from 'node:crypto';
+import { scryptSync, randomBytes, timingSafeEqual, randomUUID, createHash, createHmac } from 'node:crypto';
 
 let seq = 1000;
 export const nextId = (prefix) => `${prefix}-${++seq}`;
@@ -24,6 +24,7 @@ export const db = {
   bookings: [], // paid mentor sessions with a simulated escrow state
   creditUnlocks: [], // one row per company + drive whose shortlist a credit unlocked
   creditLedger: [], // every credit movement with the balance it left behind
+  notifications: [], // one row per user-facing notification, newest last
   assessments: new Map(), // token -> { id, userId, skillId, startedAt, expiresAt, issued }
   lastPicks: new Map(), // 'userId:skillId' -> the question indexes of that student's last paper
   attempts: [], // finished assessment attempts, newest last
@@ -57,6 +58,7 @@ export function resetMemory() {
   db.bookings = [];
   db.creditUnlocks = [];
   db.creditLedger = [];
+  db.notifications = [];
   db.assessments.clear();
   db.lastPicks.clear();
   db.attempts = [];
@@ -87,14 +89,43 @@ export function verifyPassword(plain, stored) {
 // ---------------------------------------------------------------- sessions
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 
+// A token has to keep working on a serverless host, where the next request can land
+// on a different instance that never saw this session table. So the token carries its
+// own signature and expiry, and any instance can check it without shared storage.
+const sessionSecret = () => {
+  const explicit = String(process.env.SESSION_SECRET || '').trim();
+  if (explicit) return explicit;
+  const stable = process.env.MONGODB_URI || process.env.MONGO_URI || 'campus-placement-local';
+  return createHash('sha256').update(`cpp-session:${stable}`).digest('hex');
+};
+
+const signSession = (payload) => createHmac('sha256', sessionSecret()).update(payload).digest('base64url');
+
 export function createSession(userId) {
-  const token = randomBytes(24).toString('hex');
-  db.sessions.set(token, { userId, issuedAt: Date.now(), expiresAt: Date.now() + SESSION_TTL_MS });
+  const expiresAt = Date.now() + SESSION_TTL_MS;
+  const payload = `${userId}.${expiresAt}`;
+  const token = `${payload}.${signSession(payload)}`;
+  // Kept as a cache so this instance does not have to re-check the signature.
+  db.sessions.set(token, { userId, issuedAt: Date.now(), expiresAt });
   return token;
 }
 
 export function readSession(token) {
   if (!token) return null;
+  const parts = String(token).split('.');
+  if (parts.length === 3) {
+    const [userId, expiresRaw, signature] = parts;
+    const expected = signSession(`${userId}.${expiresRaw}`);
+    const given = Buffer.from(signature);
+    const want = Buffer.from(expected);
+    if (given.length === want.length && timingSafeEqual(given, want)) {
+      const expiresAt = Number(expiresRaw);
+      if (Number.isFinite(expiresAt) && expiresAt > Date.now()) {
+        const user = db.users.find((u) => u.id === userId);
+        if (user) return { session: { userId, issuedAt: expiresAt - SESSION_TTL_MS, expiresAt }, user };
+      }
+    }
+  }
   const s = db.sessions.get(token);
   if (!s) return null;
   if (s.expiresAt < Date.now()) { db.sessions.delete(token); return null; }

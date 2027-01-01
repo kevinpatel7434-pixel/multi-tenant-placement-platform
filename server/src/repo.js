@@ -1,4 +1,5 @@
 // Persistence layer: MongoDB collections, indexes, seeding and write-back.
+import { createHash } from 'node:crypto';
 import { db as memory, resetMemory } from './store.js';
 import { seed } from './seed.js';
 
@@ -6,7 +7,7 @@ export const COLLECTIONS = [
     'tenants', 'users', 'student_profiles', 'skills', 'student_skills', 'companies',
     'drives', 'applications', 'interview_rounds', 'audit_logs', 'subscription_plans', 'tenant_subscriptions',
     'assessment_attempts', 'assessment_settings', 'aptitude_attempts', 'coding_attempts', 'mentors', 'bookings', 'announcements', 'recruiter_links',
-    'credit_unlocks', 'credit_ledger',
+    'credit_unlocks', 'credit_ledger', 'notifications',
 ];
 
 // Memory array -> collection name, and back.
@@ -27,6 +28,7 @@ const TABLES = {
     bookings: 'bookings',
     creditUnlocks: 'credit_unlocks',
     creditLedger: 'credit_ledger',
+    notifications: 'notifications',
     attempts: 'assessment_attempts',
     aptitudeAttempts: 'aptitude_attempts',
     codingAttempts: 'coding_attempts',
@@ -54,6 +56,8 @@ const INDEXES = [
     ['tenant_subscriptions', { tenantId: 1, status: 1 }, {}],
     ['recruiter_links', { userId: 1, tenantId: 1 }, { unique: true }],
     ['recruiter_links', { tenantId: 1, status: 1 }, {}],
+    ['notifications', { userId: 1, createdAt: -1 }, {}],
+    ['notifications', { userId: 1, readAt: 1 }, {}],
 ];
 
 export async function ensureSchema(mongoDb) {
@@ -66,18 +70,41 @@ export async function isEmpty(mongoDb) {
     return (await mongoDb.collection('tenants').countDocuments()) === 0;
 }
 
-/** Copy the in-memory working set into MongoDB (bulk replace per collection). */
+// A fingerprint of what was last written per collection, so a normal save only
+// writes the one or two collections that actually changed instead of all of them.
+const written = new Map();
+
+const fingerprint = (rows) => createHash('sha1').update(JSON.stringify(rows)).digest('hex');
+
+async function writeCollection(mongoDb, key, name, rows) {
+    const col = mongoDb.collection(name);
+    await col.deleteMany({});
+    if (rows.length) {
+        await col.insertMany(rows.map((row) => {
+            const { _id, ...rest } = row;
+            return rest;
+        }));
+    }
+    written.set(name, fingerprint(rows));
+}
+
+/** Copy the whole in-memory working set into MongoDB (bulk replace per collection). */
 export async function persistAll(mongoDb) {
     for (const [key, name] of Object.entries(TABLES)) {
+        await writeCollection(mongoDb, key, name, memory[key] || []);
+    }
+}
+
+/**
+ * Write back only the collections whose contents changed since the last write.
+ * A stage move touches applications (and maybe audit_logs), not all twenty collections,
+ * which is what made a save feel slow on a hosted database.
+ */
+export async function persistChanged(mongoDb) {
+    for (const [key, name] of Object.entries(TABLES)) {
         const rows = memory[key] || [];
-        const col = mongoDb.collection(name);
-        await col.deleteMany({});
-        if (rows.length) {
-            await col.insertMany(rows.map((row) => {
-                const { _id, ...rest } = row;
-                return rest;
-            }));
-        }
+        if (written.get(name) === fingerprint(rows)) continue;
+        await writeCollection(mongoDb, key, name, rows);
     }
 }
 
@@ -86,6 +113,7 @@ export async function loadAll(mongoDb) {
     for (const [key, name] of Object.entries(TABLES)) {
         const rows = await mongoDb.collection(name).find({}).toArray();
         memory[key] = rows.map(({ _id, ...rest }) => rest);
+        written.set(name, fingerprint(memory[key]));
     }
     return memory;
 }

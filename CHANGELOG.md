@@ -2,6 +2,59 @@
 
 One entry per pass. Newest first. Each entry says what changed in the app and what changed in the docs.
 
+## 2027-01-01 (notifications that reach people, and six other gaps closed)
+
+App
+- **The bell.** Every signed-in role has one in the top bar, with an unread count and a panel that
+  opens on click. "Mark all read" clears the list, and opening one marks it read and follows its link.
+  Notifications are written when something happens to the person: a drive posted to their college
+  (student and officer), a stage move, an interview round scheduled, an offer answered (the recruiter),
+  a badge verified or rejected, a recruiter asking a college, a new application (recruiter and officer),
+  a mentor session booked, a session cancelled, a rating received, a company verified, and every
+  announcement.
+- **Announcements now arrive.** The super admin's announcement reaches every active account: it is
+  written into each bell as well as kept in the platform list, and the card says how many accounts got
+  it. A placement cell has its own composer on the TPO dashboard that writes to its own students only
+  (`POST /tpo/announcements`), with the count it reached. `GET /announcements` returns the platform
+  announcements plus the caller's college ones.
+- **Student, recruiter and mentor signups wait for an emailed code.** The same six-digit step the
+  college form already had. With SMTP configured the account opens once the code is confirmed, and
+  signing in before that answers `EMAIL_NOT_VERIFIED` and moves the page to the code step. With no
+  mail settings on the machine the step is skipped and the account is usable at once: a missing
+  mailbox never blocks a registration, the same way notifications fall back to the console.
+- **The college enrols its own students.** `/tpo/students` has an **Add students** tab: one form for a
+  single student, and a CSV upload with a template download. Every row is checked on its own and
+  reported by line, so one bad line does not stop the rest; a refused line says exactly why. The CGPA
+  the officer types is stored as approved, because the officer is the one who checks it.
+- **The student job board can be searched.** Search by company or role, filter by category, by
+  package (6, 10 or 15 LPA and above) and by "eligible only", with a Clear filters button and a
+  "3 of 9 open drives" count, the same pattern the officer and recruiter lists use.
+- **A student can withdraw an application** before an offer is on the table. Two clicks (Withdraw, then
+  Confirm withdraw), the row stays in the college's pipeline labelled "Withdrawn by student", the
+  history records who and when, and the recruiter and the placement cell both get a notification.
+  Once an offer is extended the page says to decline it instead; an accepted offer cannot be withdrawn.
+- **The platform administrator verifies companies.** `/admin/platform` has a Company verification card:
+  pending first, with the drives and the recruiter on each row, and Verify or Reject. The recruiter is
+  notified of the decision. `verifiedStatus` was a field nothing could ever change; it is a decision now.
+- **A mentor sees who is coming, and a student rates the session.** "View student" on a booked session
+  opens the student's college, roll number, branch, graduating year, CGPA, backlogs, readiness, verified
+  skills and a link to the resume PDF (only for a student they hold a booking with). A student rates a
+  finished session 1 to 5 with an optional line; one rating per session, stored on the booking and
+  averaged onto the mentor, so the rating shows on every mentor card.
+
+Server
+- `announceTo()` writes one announcement into a list of accounts and returns how many it reached;
+  `startEmailVerification()` is the one place a signup asks for its code, with the no-SMTP fallback.
+- New routes: `GET /announcements`, `GET` and `POST /tpo/announcements`, `POST /tpo/students`,
+  `POST /tpo/students/bulk`, `POST /applications/:id/withdraw`, `GET /admin/companies`,
+  `POST /admin/companies/:id/verify`, `GET /mentors/bookings/:id/student`,
+  `POST /mentors/bookings/:id/rate`. `canReadResume` now lets a mentor open the resume of a student
+  who booked with them, and nothing else.
+
+Docs
+- README section 16 covers the bell, announcements, the signup code, the CSV import, the job board
+  filters, withdrawal, company verification and mentor ratings.
+
 ## 2027-01-01 (small confirmations on the buttons and a real switch)
 
 App

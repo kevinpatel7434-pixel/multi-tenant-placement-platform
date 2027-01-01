@@ -1,6 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ApiService, Booking, MentorCard, errorText } from '../../core/api.service';
+import { ApiService, Booking, MentorCard, MentorStudentView, errorText } from '../../core/api.service';
 import { IconComponent } from '../../core/icon.component';
 
 /**
@@ -57,15 +57,22 @@ import { IconComponent } from '../../core/icon.component';
             <div class="card-body flush">
                 @if (bookings().length) {
                     <div class="table-wrap"><table class="table">
-                        <thead><tr><th>Student</th><th>When</th><th class="num">Fee</th><th>State</th><th>Join</th></tr></thead>
+                        <thead><tr><th>Student</th><th>When</th><th class="num">Fee</th><th>State</th><th>Rating</th><th>Join</th></tr></thead>
                         <tbody>
                             @for (b of bookings(); track b.id) {
                                 <tr>
-                                    <td class="cell-strong">{{ b.studentName }}</td>
+                                    <td>
+                                        <div class="cell-strong">{{ b.studentName }}</div>
+                                        <button type="button" class="linkish tiny" (click)="openStudent(b)">View student</button>
+                                    </td>
                                     <td class="cell-sub">{{ b.startsAt.slice(0, 16).replace('T', ' ') }}</td>
                                     <td class="num">₹{{ b.amount }}</td>
                                     <td>
                                         <span class="chip" [class.ok]="b.status === 'RELEASED'" [class.warn]="b.status === 'HELD'" [class.bad]="b.status === 'FORFEITED'">{{ b.statusLabel }}</span>
+                                    </td>
+                                    <td>
+                                        @if (b.rating) { <span class="chip ok">★ {{ b.rating.stars }}/5</span> }
+                                        @else { <span class="cell-sub">—</span> }
                                     </td>
                                     <td>
                                         @if (b.status === 'HELD') {
@@ -79,6 +86,42 @@ import { IconComponent } from '../../core/icon.component';
                 } @else { <div class="empty">No sessions booked yet.</div> }
             </div>
         </div>
+
+        @if (student(); as st) {
+            <div class="stage-modal-backdrop" (click)="closeStudent()">
+                <div class="stage-modal" role="dialog" aria-modal="true" aria-label="Student profile" (click)="$event.stopPropagation()">
+                    <div class="stage-modal-head">
+                        <div>
+                            <h2>{{ st.name }}</h2>
+                            <div class="sub">{{ st.college }} · {{ st.rollNo }} · {{ st.branch }}</div>
+                        </div>
+                        <button type="button" class="btn ghost sm" (click)="closeStudent()"><app-icon name="close"></app-icon>Close</button>
+                    </div>
+                    <div class="card-body">
+                        <div class="grid g4" style="margin-bottom: 14px">
+                            <div class="kpi"><div class="cap">CGPA</div><div class="num">{{ st.cgpa }}</div><div class="delta"><app-icon name="checkcircle"></app-icon>{{ st.backlogs }} backlog(s)</div></div>
+                            <div class="kpi"><div class="cap">Graduating</div><div class="num">{{ st.gradYear }}</div><div class="delta"><app-icon name="clock"></app-icon>{{ st.branch }}</div></div>
+                            <div class="kpi"><div class="cap">Readiness</div><div class="num">{{ st.readiness.score }}</div><div class="delta"><app-icon name="skills"></app-icon>placement readiness</div></div>
+                            <div class="kpi"><div class="cap">Resume</div>
+                                <div class="num" style="font-size: 15px">
+                                    @if (st.resume) {
+                                        <a class="btn sm ghost" [href]="resumeHref(st)" target="_blank" rel="noopener"><app-icon name="view"></app-icon>Open PDF</a>
+                                    } @else { <span class="tiny muted">Not uploaded</span> }
+                                </div>
+                                <div class="delta"><app-icon name="upload"></app-icon>{{ st.resume ? st.resume.filename : 'no file yet' }}</div>
+                            </div>
+                        </div>
+                        <div class="tiny muted" style="margin-bottom: 6px">Verified skills</div>
+                        <div class="inline chips-row" style="margin-bottom: 14px">
+                            @for (sk of st.skills; track sk.name) { <span class="chip ok">{{ sk.name }}{{ sk.score ? ' ' + sk.score : '' }}</span> }
+                            @empty { <span class="tiny muted">No verified badge yet.</span> }
+                        </div>
+                        @if (st.headline) { <p class="tiny">{{ st.headline }}</p> }
+                        <p class="tiny muted">Contact: {{ st.email }}{{ st.phone ? ' · ' + st.phone : '' }}</p>
+                    </div>
+                </div>
+            </div>
+        }
 
         <div class="card">
             <div class="card-head"><h2>Add an availability slot</h2></div>
@@ -101,6 +144,22 @@ export class MentorDashboardComponent implements OnInit {
     private readonly api = inject(ApiService);
     readonly mentor = signal<MentorCard | null>(null);
     readonly bookings = signal<Booking[]>([]);
+    // The student behind a booked session, opened on demand so the table stays short.
+    readonly student = signal<MentorStudentView | null>(null);
+    readonly loadingStudent = signal(false);
+
+    openStudent(b: Booking): void {
+        this.error.set('');
+        this.loadingStudent.set(true);
+        this.api.bookingStudent(b.id).subscribe({
+            next: (res) => { this.loadingStudent.set(false); this.student.set(res.student); },
+            error: (err) => { this.loadingStudent.set(false); this.error.set(errorText(err)); },
+        });
+    }
+
+    closeStudent(): void { this.student.set(null); }
+
+    resumeHref(st: MentorStudentView): string { return this.api.resumeLink(st.id); }
     readonly payouts = signal({ balance: 0, released: 0, simulated: true, commissionPct: 15 });
     readonly error = signal('');
     readonly message = signal('');

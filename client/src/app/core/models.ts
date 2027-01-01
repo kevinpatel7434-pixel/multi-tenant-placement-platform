@@ -245,6 +245,9 @@ export interface Application {
     currentStage: string;
     stageLabel: string;
     status: string;
+    /** The student took themselves out of this drive before an offer. */
+    withdrawn?: boolean;
+    withdrawnAt?: string | null;
     appliedAt: string;
     updatedAt: string;
     offer: { ctc: number; extendedAt: string; respondedAt: string | null; accepted: boolean | null } | null;

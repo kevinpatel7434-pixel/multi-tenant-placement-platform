@@ -782,3 +782,92 @@ never deleted, so the recruiter resume bundle keeps working. `/api/health` repor
 
 The sweep belongs to the plain Node server, which stays running. On Vercel (`api/index.js`) there is
 no long-running process to run it, and a serverless filesystem is not a place to keep files anyway.
+
+## 16. Notifications, announcements and the seven fixes
+
+### The bell
+Every signed-in role has a bell in the top bar with an unread count. It opens a panel of the newest
+50 notifications; opening one marks it read and follows its link, and **Mark all read** clears them.
+A notification is written when something happens to the person:
+
+| Event | Who is told |
+| --- | --- |
+| A drive is posted to a college | every student of that college, and its placement officer |
+| An application moves to a new stage | the student |
+| An interview round is scheduled | the student |
+| A candidate accepts or declines an offer | the recruiter who posted the drive |
+| A skill badge is verified or rejected | the student |
+| A recruiter asks to hire at a college | that college's officer |
+| A new application arrives | the recruiter, and the college's officer |
+| A mentor session is booked or cancelled | both sides |
+| A session is rated | the mentor |
+| A company is verified or rejected | its recruiters |
+| An announcement is published | its audience (see below) |
+
+`GET /api/v1/notifications` returns the caller's own rows and the unread count;
+`POST /api/v1/notifications/read` marks the given ids read, or every one when no ids are sent. Rows
+live in the `notifications` collection, so they survive a restart.
+
+### Announcements reach people
+- **Platform:** the super admin publishes from `/admin/platform`. The text is written into every
+  active account's bell as well as kept in the platform list, and the card reports how many accounts
+  received it.
+- **College:** a placement cell has its own composer on the TPO dashboard (**Announce to your
+  students**), which writes only to its own students and reports the count.
+- **Reading:** `GET /api/v1/announcements` returns the platform announcements plus the caller's own
+  college ones; `GET /api/v1/tpo/announcements` returns the college's own.
+
+### A code for student, recruiter and mentor signups
+College registration has always waited for an emailed six-digit code. A student, recruiter or mentor
+signup now does the same: the account is created unverified, the code goes to the address on the form,
+and the page shows the six boxes. Signing in before the code is confirmed answers `403
+EMAIL_NOT_VERIFIED` and moves to the code step.
+
+**With no SMTP settings the step is skipped** and the account is usable immediately, the same way
+notifications fall back to the console: a machine with no mailbox must never block a registration.
+The server logs one line saying so. `OTP_TEST_HOOK=1` in development still returns the code to the
+page so the flow can be walked without a mailbox.
+
+### The college enrols its own students
+`/tpo/students` → **Add students**.
+
+- **One student:** name, roll number, branch, graduating year, CGPA, backlogs, email and an optional
+  starting password (one is generated when it is left empty, and shown once). The CGPA the officer
+  types is stored as **approved**, because the officer is the one who checks it, so the student can
+  apply to drives straight away.
+- **A CSV:** columns `name, rollNo, branch, gradYear, cgpa, backlogs, email, password` (password
+  optional), up to 500 rows, with a **Template** button that downloads a header and an example row.
+  Every row is checked on its own and reported by its line number, so one bad line never stops the
+  rest; a refused line says exactly what is wrong with it.
+- Both go through the same checks as self-registration: roll number unique inside the college, email
+  unique inside the college, and the plan's student limit.
+
+Endpoints: `POST /api/v1/tpo/students`, `POST /api/v1/tpo/students/bulk`. Both are scoped to the
+caller's own college; nothing in the body can pick another one.
+
+### The student job board can be searched
+`/student/drives` has a filter bar: a search over company and role, a category select built from the
+open drives, a package filter (6, 10 or 15 LPA and above), and **Eligible only**. They combine, the
+count reads "3 of 9 open drives", and **Clear filters** resets all four in one click.
+
+### Withdrawing an application
+A student can take themselves out of a drive from `/student/applications` while the application is at
+Applied, Shortlisted, Aptitude, Technical or HR. It takes two clicks (Withdraw, then Confirm
+withdraw). The row stays in the college's pipeline, labelled **Withdrawn by student**, with the stage
+it left and the date in the history; the recruiter and the placement cell both get a notification.
+An application at Offer extended says to decline the offer instead, and an accepted offer cannot be
+withdrawn. `POST /api/v1/applications/:id/withdraw`.
+
+### Company verification
+`/admin/platform` has a **Company verification** card: every company, pending first, with its
+industry, drives, recruiter, and Verify or Reject. A decision is audited and the company's recruiters
+are notified. `GET /api/v1/admin/companies`, `POST /api/v1/admin/companies/:id/verify`.
+
+### Mentor sessions: who is coming, and how it went
+- **The mentor sees the student.** "View student" on a booked session opens the student's college, roll
+  number, branch, graduating year, CGPA, backlogs, readiness, verified skills and a link to the resume
+  PDF. Only for a student that mentor holds a booking with; anyone else gets 404.
+  `GET /api/v1/mentors/bookings/:id/student`.
+- **The student rates the session.** Once a session is RELEASED the student rates it 1 to 5 with an
+  optional line, once per session. The rating is stored on the booking and averaged onto the mentor,
+  so every mentor card shows it. `POST /api/v1/mentors/bookings/:id/rate`.

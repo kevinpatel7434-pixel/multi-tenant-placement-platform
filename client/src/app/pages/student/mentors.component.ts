@@ -32,6 +32,9 @@ import { IconComponent } from '../../core/icon.component';
                             <tr>
                                 <td>
                                     <div class="cell-strong">{{ m.name }}</div>
+                                    @if (m.rating) {
+                                        <div class="cell-sub">★ {{ m.rating }}/5@if (m.ratingsCount) { <span> · {{ m.ratingsCount }} rating{{ m.ratingsCount === 1 ? '' : 's' }}</span> }</div>
+                                    } @else { <div class="cell-sub">No ratings yet</div> }
                                     <div class="cell-sub">{{ m.bio }}</div>
                                 </td>
                                 <td class="cell-sub">{{ m.expertise.join(', ') }}</td>
@@ -77,7 +80,15 @@ import { IconComponent } from '../../core/icon.component';
                                             @if (b.status === 'HELD') {
                                                 <button type="button" class="btn sm" (click)="join(b)"><app-icon name="play"></app-icon>{{ b.studentJoinedAt ? 'Joined' : 'Join' }}</button>
                                                 <button type="button" class="btn sm ghost" (click)="cancel(b)">Cancel</button>
-                                            } @else { <span class="cell-sub">{{ b.reason || '—' }}</span> }
+                                            } @else {
+                                                @if (b.rating) {
+                                                    <span class="chip ok">★ {{ b.rating.stars }}/5</span>
+                                                } @else if (b.status === 'RELEASED') {
+                                                    <button type="button" class="btn sm" (click)="openRating(b)"><app-icon name="star"></app-icon>Rate session</button>
+                                                } @else {
+                                                    <span class="cell-sub">{{ b.reason || '—' }}</span>
+                                                }
+                                            }
                                         </div>
                                     </td>
                                 </tr>
@@ -85,6 +96,25 @@ import { IconComponent } from '../../core/icon.component';
                         </tbody>
                     </table></div>
                 } @else { <div class="empty">No sessions booked yet.</div> }
+
+                @if (ratingFor(); as b) {
+                    <div class="notice accent rating-panel" style="margin: 12px 16px 16px">
+                        <div class="cell-strong">Rate your session with {{ b.mentorName }}</div>
+                        <div class="inline" style="margin-top: 8px; gap: 6px">
+                            @for (star of starOptions; track star) {
+                                <button type="button" class="btn sm" [class.ghost]="ratingStars() < star" (click)="ratingStars.set(star)">★ {{ star }}</button>
+                            }
+                        </div>
+                        <div class="field" style="margin-top: 8px">
+                            <label class="label">A line about the session <span class="tiny muted">(optional)</span></label>
+                            <input class="input" [(ngModel)]="ratingComment" name="ratingComment" placeholder="Cleared my doubts on DBMS normalisation" />
+                        </div>
+                        <div class="inline" style="margin-top: 8px">
+                            <button type="button" class="btn sm" [disabled]="!ratingStars()" (click)="submitRating(b)"><app-icon name="check"></app-icon>Send rating</button>
+                            <button type="button" class="btn sm ghost" (click)="ratingFor.set(null)">Cancel</button>
+                        </div>
+                    </div>
+                }
             </div>
         </div>
     `,
@@ -97,6 +127,34 @@ export class StudentMentorsComponent implements OnInit {
     readonly graceMinutes = signal(15);
     readonly error = signal('');
     readonly message = signal('');
+    // Rating a finished session: one per booking, stored against the mentor.
+    readonly ratingFor = signal<Booking | null>(null);
+    readonly ratingStars = signal(0);
+    readonly starOptions = [1, 2, 3, 4, 5];
+    ratingComment = '';
+
+    openRating(b: Booking): void {
+        this.error.set('');
+        this.ratingFor.set(b);
+        this.ratingStars.set(0);
+        this.ratingComment = '';
+        // The panel opens under the table, so bring it into view rather than leaving the
+        // student to wonder whether the click did anything.
+        window.setTimeout(() => document.querySelector('.rating-panel')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60);
+    }
+
+    submitRating(b: Booking): void {
+        if (!this.ratingStars()) return;
+        this.error.set('');
+        this.api.rateBooking(b.id, this.ratingStars(), this.ratingComment.trim()).subscribe({
+            next: (res) => {
+                this.ratingFor.set(null);
+                this.message.set(`Thanks. You rated ${b.mentorName} ${res.booking.rating?.stars || this.ratingStars()} out of 5.`);
+                this.load();
+            },
+            error: (err) => this.error.set(errorText(err)),
+        });
+    }
 
     ngOnInit(): void { this.load(); }
 

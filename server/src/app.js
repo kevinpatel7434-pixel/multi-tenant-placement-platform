@@ -8,7 +8,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { api, attachPersistence } from './routes.js';
-import { persistAll, resetToSeed } from './repo.js';
+import { persistChanged, resetToSeed } from './repo.js';
 import { uploadInfo } from './cleanup.js';
 import { resumeStorageInfo, logoStorageInfo } from './storage.js';
 import { notificationInfo } from './notify.js';
@@ -40,7 +40,7 @@ export function createApp({ db, mode, uri, serveClient = true }) {
         if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
         const sendJson = res.json.bind(res);
         res.json = (body) => {
-            persistAll(db)
+            persistChanged(db)
                 .catch((err) => console.error('[db] write failed:', err.message))
                 .finally(() => sendJson(body));
             return res;

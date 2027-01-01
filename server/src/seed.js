@@ -129,6 +129,20 @@ const STUDENTS = [
   ['Tara Menon', 'DESIGN', 2027, 8.9, 0, 't-dumas'],
   ['Nidhi Kapadia', 'BCOM', 2027, 7.3, 0, 't-surat'],
   ['Yash Dobariya', 'BCOM', 2027, 6.4, 1, 't-surat'],
+  ['Parth Desai', 'CSE', 2027, 8.1, 0, 't-tapi'],
+  ['Riya Mehta', 'IT', 2027, 7.7, 0, 't-tapi'],
+  ['Harsh Chauhan', 'CSE', 2027, 6.9, 1, 't-tapi'],
+  ['Sneha Bhalala', 'ECE', 2027, 8.6, 0, 't-tapi'],
+  ['Manav Rana', 'MECH', 2027, 6.5, 2, 't-tapi'],
+  ['Jiya Kothari', 'IT', 2027, 9.0, 0, 't-tapi'],
+  ['Dhruv Pandya', 'CSE', 2027, 7.3, 0, 't-tapi'],
+  ['Anjali Solanki', 'ECE', 2027, 8.3, 0, 't-tapi'],
+  ['Karan Modi', 'CSE', 2027, 7.1, 1, 't-narmada'],
+  ['Pooja Vasava', 'IT', 2027, 8.5, 0, 't-narmada'],
+  ['Rahul Chaudhary', 'ECE', 2027, 6.7, 1, 't-narmada'],
+  ['Zoya Sheikh', 'DESIGN', 2027, 8.7, 0, 't-dumas'],
+  ['Aman Patel', 'DESIGN', 2027, 7.4, 0, 't-dumas'],
+  ['Isha Trivedi', 'DESIGN', 2027, 8.0, 0, 't-dumas'],
 ];
 
 const emailFor = (name, tenantId) => {
@@ -395,6 +409,33 @@ export function seed() {
   apply('app-12', 't-narmada', 'drv-7', 's-9', 'applied', 6, {});
   apply('app-13', 't-dumas', 'drv-8', 's-14', 'technical', 11, { history: hist([[null, 'applied', 11, 'Kiara Fernandes'], ['applied', 'shortlisted', 8, 'Farhan Sheikh'], ['shortlisted', 'technical', 3, 'Farhan Sheikh']]) });
   apply('app-14', 't-dumas', 'drv-8', 's-16', 'applied', 4, {});
+
+  // A fuller college: more drives open and closed, and applications spread across
+  // every stage so the pipeline, the lists and the assistant all have real volume.
+  drive('drv-11', 't-tapi', 'c-lumen', 'Full Stack Developer', 11, 7.0, 1, ['CSE', 'IT'], [{ skillId: 'sk-js', minScore: 65 }], 'open', iso(32), 'u-rec-nexa', 3, 'Software', 65);
+  drive('drv-12', 't-tapi', 'c-corevia', 'Data Scientist', 16, 8.0, 0, ['CSE'], [{ skillId: 'sk-py', minScore: 80 }], 'open', iso(35), 'u-rec-zeta', 2, 'IT', 80);
+  drive('drv-13', 't-tapi', 'c-brightline', 'Business Analyst', 9.5, 6.5, 2, ['CSE', 'IT', 'ECE', 'MECH'], [], 'open', iso(19), 'u-rec-nexa', 2, 'Finance');
+  drive('drv-14', 't-tapi', 'c-quantel', 'DevOps Engineer', 12.5, 7.0, 1, ['CSE', 'IT'], [{ skillId: 'sk-testing', minScore: 60 }], 'closed', iso(-12), 'u-rec-nexa', 2, 'Core Engineering');
+  drive('drv-15', 't-narmada', 'c-zeta', 'QA Analyst', 7, 6.0, 2, ['CSE', 'IT', 'ECE'], [], 'open', iso(23), 'u-rec-zeta', 2, 'Core Engineering');
+
+  apply('app-15', 't-tapi', 'drv-11', 's-19', 'technical', 9, { history: hist([[null, 'applied', 9, 'Parth Desai'], ['applied', 'shortlisted', 6, 'Rakesh Mehta'], ['shortlisted', 'technical', 2, 'Rakesh Mehta']]) });
+  apply('app-16', 't-tapi', 'drv-11', 's-20', 'shortlisted', 7, { history: hist([[null, 'applied', 7, 'Riya Mehta'], ['applied', 'shortlisted', 3, 'Rakesh Mehta']]) });
+  apply('app-17', 't-tapi', 'drv-11', 's-24', 'applied', 3, {});
+  apply('app-18', 't-tapi', 'drv-12', 's-24', 'hr', 13, { history: hist([[null, 'applied', 13, 'Jiya Kothari'], ['applied', 'shortlisted', 10, 'Rakesh Mehta'], ['shortlisted', 'technical', 6, 'Rakesh Mehta'], ['technical', 'hr', 2, 'Rakesh Mehta']]) });
+  apply('app-19', 't-tapi', 'drv-12', 's-4', 'offer_extended', 11, { offer: { ctc: 16, extendedAt: iso(-2), respondedAt: null, accepted: null }, history: hist([[null, 'applied', 11, 'Ishita Patel'], ['applied', 'shortlisted', 9, 'Rakesh Mehta'], ['shortlisted', 'technical', 5, 'Rakesh Mehta'], ['technical', 'hr', 3, 'Rakesh Mehta'], ['hr', 'offer_extended', 2, 'Rakesh Mehta']]) });
+  apply('app-20', 't-tapi', 'drv-12', 's-23', 'shortlisted', 8, { history: hist([[null, 'applied', 8, 'Sneha Bhalala'], ['applied', 'shortlisted', 4, 'Rakesh Mehta']]) });
+  apply('app-21', 't-tapi', 'drv-13', 's-21', 'offer_accepted', 18, { offer: { ctc: 9.5, extendedAt: iso(-9), respondedAt: iso(-7), accepted: true }, history: hist([[null, 'applied', 18, 'Harsh Chauhan'], ['applied', 'shortlisted', 15, 'Rakesh Mehta'], ['shortlisted', 'technical', 11, 'Rakesh Mehta'], ['technical', 'hr', 9, 'Rakesh Mehta'], ['hr', 'offer_extended', 8, 'Rakesh Mehta'], ['offer_extended', 'offer_accepted', 7, 'Harsh Chauhan']]) });
+  apply('app-22', 't-tapi', 'drv-13', 's-25', 'rejected', 15, { history: hist([[null, 'applied', 15, 'Manav Rana'], ['applied', 'shortlisted', 12, 'Rakesh Mehta'], ['shortlisted', 'rejected', 10, 'Rakesh Mehta']]) });
+  apply('app-23', 't-tapi', 'drv-13', 's-26', 'applied', 5, {});
+  apply('app-24', 't-tapi', 'drv-14', 's-1', 'offer_accepted', 22, { offer: { ctc: 12.5, extendedAt: iso(-14), respondedAt: iso(-13), accepted: true }, history: hist([[null, 'applied', 22, 'Aarav Mehta'], ['applied', 'shortlisted', 19, 'Rakesh Mehta'], ['shortlisted', 'technical', 16, 'Rakesh Mehta'], ['technical', 'hr', 15, 'Rakesh Mehta'], ['hr', 'offer_extended', 14, 'Rakesh Mehta'], ['offer_extended', 'offer_accepted', 13, 'Aarav Mehta']]) });
+  apply('app-25', 't-tapi', 'drv-14', 's-27', 'rejected', 20, { history: hist([[null, 'applied', 20, 'Dhruv Pandya'], ['applied', 'rejected', 17, 'Rakesh Mehta']]) });
+  apply('app-26', 't-tapi', 'drv-3', 's-28', 'shortlisted', 6, { history: hist([[null, 'applied', 6, 'Anjali Solanki'], ['applied', 'shortlisted', 2, 'Rakesh Mehta']]) });
+  apply('app-27', 't-tapi', 'drv-9', 's-2', 'technical', 10, { history: hist([[null, 'applied', 10, 'Diya Shah'], ['applied', 'shortlisted', 7, 'Rakesh Mehta'], ['shortlisted', 'technical', 3, 'Rakesh Mehta']]) });
+  apply('app-28', 't-tapi', 'drv-9', 's-6', 'applied', 2, {});
+  apply('app-29', 't-tapi', 'drv-10', 's-7', 'applied', 4, {});
+  apply('app-30', 't-narmada', 'drv-15', 's-29', 'shortlisted', 8, { history: hist([[null, 'applied', 8, 'Karan Modi'], ['applied', 'shortlisted', 4, 'Sneha Kulkarni']]) });
+  apply('app-31', 't-narmada', 'drv-15', 's-30', 'applied', 6, {});
+  apply('app-32', 't-dumas', 'drv-8', 's-32', 'shortlisted', 9, { history: hist([[null, 'applied', 9, 'Zoya Sheikh'], ['applied', 'shortlisted', 5, 'Farhan Sheikh']]) });
 
   db.rounds = [
     { id: nextId('rnd'), tenantId: 't-tapi', applicationId: 'app-1', stageName: 'technical', scheduledAt: iso(2, 11), interviewerName: 'Vikram Joshi', score: null, feedback: '', result: 'pending', mode: 'video', slots: [iso(2, 11), iso(2, 15), iso(3, 10)] },

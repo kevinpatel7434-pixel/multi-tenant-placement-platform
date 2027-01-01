@@ -1,5 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { ApiService } from './core/api.service';
+import { FormsModule } from '@angular/forms';
+import { ApiService, AppNotification } from './core/api.service';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from './core/auth.service';
 import { NAV, PROFILE_PATH } from './core/nav';
@@ -12,10 +13,17 @@ import { flipIcon, pop } from './core/micro';
 
 @Component({
     selector: 'app-shell',
-    imports: [RouterOutlet, RouterLink, RouterLinkActive, IconComponent, CandidateRecordComponent],
+    imports: [RouterOutlet, RouterLink, RouterLinkActive, IconComponent, CandidateRecordComponent, FormsModule],
     template: `
         <div class="app-shell" [style.--college]="accent()">
             <header class="topbar">
+                <div class="mob-head">
+                    <span class="mob-avatar" aria-hidden="true">{{ initials() }}</span>
+                    <span class="mob-hello">
+                        <span class="mob-greet">{{ greeting() }}</span>
+                        <strong>Hello, {{ firstName() }}</strong>
+                    </span>
+                </div>
                 <div class="brand">
                     @if (auth.logoUrl(); as logo) {
                         <img class="brand-mark-img" [src]="logo" [alt]="auth.tenantName() + ' logo'" />
@@ -54,6 +62,38 @@ import { flipIcon, pop } from './core/micro';
                     @if (readOnly()) {
                         <span class="chip warn dot">Read-only: plan expired</span>
                     }
+                    <div class="bell-wrap">
+                        <button type="button" class="btn ghost sm bell-btn" [class.has-unread]="bell().unread > 0" (click)="toggleBell($event)"
+                            [attr.aria-expanded]="bellOpen()" [attr.aria-label]="bell().unread ? bell().unread + ' unread notifications' : 'Notifications'">
+                            <app-icon name="bell"></app-icon>
+                            @if (bell().unread) {
+                                <span class="bell-badge">{{ bell().unread > 9 ? '9+' : bell().unread }}</span>
+                            }
+                        </button>
+                        @if (bellOpen()) {
+                            <div class="bell-panel" role="dialog" aria-label="Notifications" (click)="$event.stopPropagation()">
+                                <div class="bell-head">
+                                    <strong>Notifications</strong>
+                                    @if (bell().unread) {
+                                        <button type="button" class="btn ghost sm" (click)="markAllRead()">Mark all read</button>
+                                    }
+                                </div>
+                                @if (!bell().items.length) {
+                                    <div class="bell-empty">Abhi koi notification nahi hai.</div>
+                                }
+                                @for (n of bell().items; track n.id) {
+                                    <button type="button" class="bell-item" [class.unread]="!n.readAt" (click)="openNotification(n)">
+                                        <span class="bell-dot" aria-hidden="true"></span>
+                                        <span class="bell-text">
+                                            <strong>{{ n.title }}</strong>
+                                            @if (n.body) { <span class="bell-body">{{ n.body }}</span> }
+                                            <span class="bell-when">{{ when(n.createdAt) }}</span>
+                                        </span>
+                                    </button>
+                                }
+                            </div>
+                        }
+                    </div>
                     <a class="user-chip user-chip--link" [routerLink]="profilePath()" title="Edit your profile" aria-label="Edit your profile">
                         <span class="user-chip-avatar" aria-hidden="true">{{ initials() }}</span>
                         <span class="user-chip-text">
@@ -65,8 +105,27 @@ import { flipIcon, pop } from './core/micro';
                         <app-icon [name]="theme.theme() === 'dark' ? 'sun' : 'moon'"></app-icon>{{ theme.theme() === 'dark' ? 'Light' : 'Dark' }}
                     </button>
                     <button type="button" class="btn ghost sm" (click)="auth.signOut()"><app-icon name="signout"></app-icon>Sign out</button>
+                    <button type="button" class="btn ghost sm mob-menu-btn" (click)="toggleNav()"
+                        [attr.aria-expanded]="navOpen()" aria-controls="app-navigation" aria-label="More pages">
+                        <app-icon name="menu"></app-icon>
+                    </button>
                 </div>
             </header>
+
+            <div class="mob-quick" aria-label="Quick actions">
+                @for (quick of mobileShortcuts(); track quick.path) {
+                    <a class="mob-quick-item" [routerLink]="quick.path" routerLinkActive="active"
+                        [routerLinkActiveOptions]="{ exact: quick.path.split('/').length === 2 }"
+                        (click)="closeMobileNav()">
+                        <span class="qi"><app-icon [name]="quick.icon"></app-icon></span>
+                        <span class="ql">{{ quick.short }}</span>
+                    </a>
+                }
+                <button type="button" class="mob-quick-item" (click)="toggleChat()">
+                    <span class="qi"><app-icon name="search"></app-icon></span>
+                    <span class="ql">Assistant</span>
+                </button>
+            </div>
 
             <div class="layout">
                 <aside class="sidebar" id="app-navigation" [class.mobile-open]="navOpen()">
@@ -83,10 +142,71 @@ import { flipIcon, pop } from './core/micro';
                             }
                         </div>
                     }
+                    <div class="nav-group nav-group--foot">
+                        <button type="button" class="nav-link" (click)="toggleChat()">
+                            <app-icon name="search"></app-icon>
+                            <span class="nav-label">Assistant</span>
+                        </button>
+                        <button type="button" class="nav-link" (click)="toggleTheme($event)">
+                            <app-icon [name]="theme.theme() === 'dark' ? 'sun' : 'moon'"></app-icon>
+                            <span class="nav-label">{{ theme.theme() === 'dark' ? 'Light mode' : 'Dark mode' }}</span>
+                        </button>
+                        <button type="button" class="nav-link" (click)="auth.signOut()">
+                            <app-icon name="signout"></app-icon>
+                            <span class="nav-label">Sign out</span>
+                        </button>
+                    </div>
                 </aside>
                 <main>
                     <router-outlet />
                 </main>
+            </div>
+
+            <nav class="mob-tabs" aria-label="Primary navigation">
+                @for (tab of mobileTabs(); track tab.path) {
+                    <a class="mob-tab" [routerLink]="tab.path" routerLinkActive="active"
+                        [routerLinkActiveOptions]="{ exact: tab.path.split('/').length === 2 }"
+                        (click)="closeMobileNav()">
+                        <app-icon [name]="tab.icon"></app-icon>
+                        <span>{{ tab.short }}</span>
+                    </a>
+                }
+                <button type="button" class="mob-tab" [class.active]="navOpen()" (click)="toggleNav()"
+                    [attr.aria-expanded]="navOpen()" aria-controls="app-navigation">
+                    <app-icon name="menu"></app-icon>
+                    <span>More</span>
+                </button>
+            </nav>
+
+            <div class="assist">
+                @if (chatOpen()) {
+                    <div class="assist-panel" role="dialog" aria-label="Ask about this college">
+                        <div class="assist-head">
+                            <strong>Assistant</strong>
+                            <button type="button" class="btn ghost sm" (click)="chatOpen.set(false)" aria-label="Close assistant">Close</button>
+                        </div>
+                        <div class="assist-log">
+                            @for (line of chatLog(); track $index) {
+                                <div class="assist-msg" [class.mine]="line.who === 'you'">
+                                    <span>{{ line.text }}</span>
+                                </div>
+                            }
+                            @if (chatBusy()) { <div class="assist-msg"><span>Soch raha hoon...</span></div> }
+                        </div>
+                        <div class="assist-chips">
+                            @for (chip of chatChips(); track chip) {
+                                <button type="button" class="chip" (click)="askAssistant(chip)">{{ chip }}</button>
+                            }
+                        </div>
+                        <form class="assist-form" (submit)="submitChat($event)">
+                            <input class="input" name="assistQuestion" [(ngModel)]="chatDraft" placeholder="Poocho: kitne placed, kaun si drive open hai..." aria-label="Your question" />
+                            <button type="submit" class="btn sm" [disabled]="chatBusy()">Ask</button>
+                        </form>
+                    </div>
+                }
+                <button type="button" class="assist-btn" (click)="toggleChat()" [attr.aria-expanded]="chatOpen()" aria-label="Ask the assistant">
+                    <app-icon name="search"></app-icon>
+                </button>
             </div>
 
             @if (stageOpen()) {
@@ -169,6 +289,91 @@ export class ShellComponent implements OnInit {
     readonly studentRow = computed(() => this.stageRows().find((a) => a.id === this.studentOpen()) || null);
     readonly navOpen = signal(false);
 
+    // The assistant answers from this app's own data; there is no outside model behind it.
+    readonly chatOpen = signal(false);
+    readonly chatBusy = signal(false);
+    chatDraft = '';
+    readonly chatLog = signal<{ who: 'you' | 'bot'; text: string }[]>([]);
+    readonly chatChips = signal<string[]>(['How many students are placed?', 'Which drives are open?', 'Highest package']);
+
+    toggleChat(): void {
+        this.chatOpen.update((open) => !open);
+        if (this.chatOpen() && !this.chatLog().length) {
+            this.chatLog.set([{ who: 'bot', text: 'Hi! Is college ke data se jawab de sakta hoon — students, drives, applications, packages. Kuch poocho.' }]);
+        }
+    }
+
+    submitChat(event: Event): void {
+        event.preventDefault();
+        const text = String(this.chatDraft || '').trim();
+        if (!text) return;
+        this.chatDraft = '';
+        this.askAssistant(text);
+    }
+
+    askAssistant(text: string): void {
+        const question = String(text || '').trim();
+        if (!question || this.chatBusy()) return;
+        this.chatLog.update((log) => [...log, { who: 'you', text: question }]);
+        this.chatBusy.set(true);
+        this.api.askAssistant(question).subscribe({
+            next: (res) => {
+                this.chatBusy.set(false);
+                this.chatLog.update((log) => [...log, { who: 'bot', text: res.answer }]);
+                if (res.chips?.length) this.chatChips.set(res.chips);
+            },
+            error: () => {
+                this.chatBusy.set(false);
+                this.chatLog.update((log) => [...log, { who: 'bot', text: 'Jawab nahi de paya. Ek baar phir try karo.' }]);
+            },
+        });
+    }
+
+    // The bell: one list per user, kept small and read from the API whenever the page changes.
+    readonly bell = signal<{ items: AppNotification[]; unread: number }>({ items: [], unread: 0 });
+    readonly bellOpen = signal(false);
+
+    toggleBell(event: Event): void {
+        event.stopPropagation();
+        this.bellOpen.update((open) => !open);
+        if (this.bellOpen()) this.loadBell();
+    }
+
+    loadBell(): void {
+        this.api.notifications().subscribe({
+            next: (res) => this.bell.set({ items: res.notifications, unread: res.unread }),
+            error: () => undefined,
+        });
+    }
+
+    markAllRead(): void {
+        this.api.markNotificationsRead().subscribe({
+            next: (res) => this.bell.update((b) => ({ items: b.items.map((n) => ({ ...n, readAt: n.readAt || new Date().toISOString() })), unread: res.unread })),
+            error: () => undefined,
+        });
+    }
+
+    openNotification(n: AppNotification): void {
+        this.bellOpen.set(false);
+        this.api.markNotificationsRead([n.id]).subscribe({
+            next: (res) => this.bell.update((b) => ({ items: b.items.map((x) => (x.id === n.id ? { ...x, readAt: new Date().toISOString() } : x)), unread: res.unread })),
+            error: () => undefined,
+        });
+        if (n.link) void this.router.navigate([n.link]);
+    }
+
+    when(iso: string): string {
+        const then = new Date(iso).getTime();
+        if (!Number.isFinite(then)) return '';
+        const mins = Math.round((Date.now() - then) / 60000);
+        if (mins < 1) return 'just now';
+        if (mins < 60) return `${mins} min ago`;
+        const hours = Math.round(mins / 60);
+        if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'} ago`;
+        const days = Math.round(hours / 24);
+        return days === 1 ? 'yesterday' : `${days} days ago`;
+    }
+
     toggleNav(): void {
         this.navOpen.update((open) => !open);
     }
@@ -199,11 +404,15 @@ export class ShellComponent implements OnInit {
 
     ngOnInit(): void {
         this.loadStages();
+        this.loadBell();
         // The first paint has no NavigationEnd after data arrives, so run once more.
         setTimeout(() => runEntryMotion(document.querySelector('main') || document), 700);
         this.router.events.subscribe((event) => {
             if (event instanceof NavigationEnd) {
+                window.scrollTo(0, 0);
                 this.loadStages();
+                this.loadBell();
+                this.bellOpen.set(false);
                 // Numbers count up once per page: the page is painted by then.
                 const paint = () => runEntryMotion(document.querySelector('main') || document);
                 setTimeout(paint, 80);
@@ -246,10 +455,33 @@ export class ShellComponent implements OnInit {
         const role = this.auth.role();
         return role ? NAV[role] : [];
     });
+    /** First four destinations of the role's nav, shown as the phone tab bar. */
+    /** The phone header row carries the pages the tab bar has no room for. */
+    readonly mobileShortcuts = computed(() =>
+        (this.nav()[0]?.items ?? []).slice(4, 8).map((item) => ({
+            path: item.path,
+            icon: item.icon,
+            short: item.label.split(' ')[0],
+        })),
+    );
+    readonly mobileTabs = computed(() =>
+        (this.nav()[0]?.items ?? []).slice(0, 4).map((item) => ({
+            path: item.path,
+            icon: item.icon,
+            short: item.label.split(' ')[0],
+        })),
+    );
     /** The name beside the theme button opens this role's profile page. */
     readonly profilePath = computed(() => {
         const role = this.auth.role();
         return role ? PROFILE_PATH[role] : homeFor(role);
+    });
+    readonly firstName = computed(() => (this.auth.user()?.name || '').trim().split(/\s+/)[0] || 'there');
+    readonly greeting = computed(() => {
+        const hour = new Date().getHours();
+        if (hour < 12) return 'Good morning';
+        if (hour < 17) return 'Good afternoon';
+        return 'Good evening';
     });
     readonly initials = computed(() => {
         const name = (this.auth.user()?.name || '').trim();

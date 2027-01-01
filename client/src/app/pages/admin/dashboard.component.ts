@@ -1,7 +1,7 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { AdminDriveRow, AdminUserRow, Announcement, ApiService, AssessmentSettings, errorText } from '../../core/api.service';
+import { AdminCompanyRow, AdminDriveRow, AdminUserRow, Announcement, ApiService, AssessmentSettings, errorText } from '../../core/api.service';
 import { AdminOverview } from '../../core/models';
 import { IconComponent } from '../../core/icon.component';
 import { BarChartComponent, BarPoint, DonutComponent } from '../../core/charts';
@@ -159,6 +159,43 @@ import { BarChartComponent, BarPoint, DonutComponent } from '../../core/charts';
             <div class="card" style="margin-bottom: 14px">
                 <div class="card-head">
                     <div>
+                        <h2>Company verification</h2>
+                        <div class="card-title-note">A company record starts as pending and nothing else on the platform could change it. This is where the decision is made, and the recruiter is told.</div>
+                    </div>
+                    <span class="right chip" [class.warn]="companiesPending() > 0">{{ companiesPending() }} pending</span>
+                </div>
+                <div class="card-body flush">
+                    <div class="table-wrap"><table class="table">
+                        <thead><tr><th>Company</th><th>Industry</th><th class="num">Drives</th><th>Recruiter</th><th>Status</th><th>Decision</th></tr></thead>
+                        <tbody>
+                            @for (c of companies(); track c.id) {
+                                <tr>
+                                    <td>
+                                        <div class="cell-strong">{{ c.name }}</div>
+                                        <div class="cell-sub">{{ c.website || 'no website' }}</div>
+                                    </td>
+                                    <td class="cell-sub">{{ c.industry }}</td>
+                                    <td class="num">{{ c.drives }}</td>
+                                    <td class="cell-sub">{{ c.recruiters.length ? c.recruiters[0].name : 'None yet' }}</td>
+                                    <td><span class="chip" [class.ok]="c.verifiedStatus === 'verified'" [class.warn]="c.verifiedStatus === 'pending'" [class.bad]="c.verifiedStatus === 'rejected'">{{ c.verifiedStatus }}</span></td>
+                                    <td>
+                                        <div class="inline">
+                                            <button type="button" class="btn sm" [disabled]="c.verifiedStatus === 'verified'" (click)="decideCompany(c, 'verified')"><app-icon name="check"></app-icon>Verify</button>
+                                            <button type="button" class="btn sm ghost" [disabled]="c.verifiedStatus === 'rejected'" (click)="decideCompany(c, 'rejected')"><app-icon name="ban"></app-icon>Reject</button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            } @empty {
+                                <tr><td colspan="6"><div class="empty">No companies yet.</div></td></tr>
+                            }
+                        </tbody>
+                    </table></div>
+                </div>
+            </div>
+
+            <div class="card" style="margin-bottom: 14px">
+                <div class="card-head">
+                    <div>
                         <h2>Assessment settings</h2>
                         <div class="card-title-note">Applies to every college: how many questions an attempt draws, the pass mark, the time limit and the wait after a fail</div>
                     </div>
@@ -261,6 +298,8 @@ export class AdminDashboardComponent implements OnInit {
     readonly users = signal<AdminUserRow[]>([]);
     readonly announcements = signal<Announcement[]>([]);
     readonly drives = signal<AdminDriveRow[]>([]);
+    readonly companies = signal<AdminCompanyRow[]>([]);
+    readonly companiesPending = computed(() => this.companies().filter((c) => c.verifiedStatus === 'pending').length);
     readonly published = signal(false);
     announcement = { title: '', message: '' };
 
@@ -291,7 +330,21 @@ export class AdminDashboardComponent implements OnInit {
                 this.announcements.set([res.announcement, ...this.announcements()]);
                 this.announcement = { title: '', message: '' };
                 this.published.set(true);
-                setTimeout(() => this.published.set(false), 2500);
+                // The same text lands in every signed-in user's bell, not just this list.
+                this.message.set(`Announcement published. ${res.reached} account${res.reached === 1 ? '' : 's'} got it in the bell.`);
+                setTimeout(() => { this.published.set(false); this.message.set(''); }, 4000);
+            },
+            error: (err) => this.error.set(errorText(err)),
+        });
+    }
+
+    decideCompany(c: AdminCompanyRow, status: 'verified' | 'rejected'): void {
+        this.error.set('');
+        this.api.verifyCompany(c.id, status).subscribe({
+            next: (res) => {
+                this.companies.set(this.companies().map((row) => (row.id === c.id ? { ...row, verifiedStatus: res.company.verifiedStatus } : row)));
+                this.message.set(`${c.name} is ${res.company.verifiedStatus}.`);
+                setTimeout(() => this.message.set(''), 3500);
             },
             error: (err) => this.error.set(errorText(err)),
         });
@@ -322,6 +375,7 @@ export class AdminDashboardComponent implements OnInit {
         this.api.adminUsers().subscribe({ next: (res) => this.users.set(res.users), error: (err) => this.error.set(errorText(err)) });
         this.api.announcements().subscribe({ next: (res) => this.announcements.set(res.announcements), error: () => undefined });
         this.api.adminDrives().subscribe({ next: (res) => this.drives.set(res.drives), error: () => undefined });
+        this.api.adminCompanies().subscribe({ next: (res) => this.companies.set(res.companies), error: () => undefined });
         this.api.assessmentSettings().subscribe({ next: (res) => { this.settings = res.settings; } });
         this.api.adminOverview().subscribe({
             next: (d) => this.data.set(d),

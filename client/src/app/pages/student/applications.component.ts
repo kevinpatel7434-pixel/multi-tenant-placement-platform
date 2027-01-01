@@ -27,9 +27,16 @@ import { IconComponent } from '../../core/icon.component';
                             <h2>{{ app.company?.name }} · {{ app.drive?.roleTitle }}</h2>
                             <p class="tiny muted">Applied {{ app.appliedAt.slice(0, 10) }} · {{ app.drive?.ctc }} LPA</p>
                         </div>
-                        <span class="right chip" [class.ok]="app.currentStage === 'offer_accepted'" [class.accent]="app.currentStage === 'offer_extended'" [class.bad]="app.currentStage === 'rejected'" [class.warn]="!['offer_accepted','offer_extended','rejected'].includes(app.currentStage)">
-                            {{ app.stageLabel }}
-                        </span>
+                        <div class="right inline">
+                            <span class="chip" [class.ok]="app.currentStage === 'offer_accepted'" [class.accent]="app.currentStage === 'offer_extended'" [class.bad]="app.currentStage === 'rejected'" [class.warn]="!['offer_accepted','offer_extended','rejected'].includes(app.currentStage)">
+                                {{ app.stageLabel }}
+                            </span>
+                            @if (canWithdraw(app)) {
+                                <button type="button" class="btn sm ghost" [class.danger]="withdrawing() === app.id" (click)="askWithdraw(app)">
+                                    <app-icon name="close"></app-icon>{{ withdrawing() === app.id ? 'Confirm withdraw' : 'Withdraw' }}
+                                </button>
+                            }
+                        </div>
                     </div>
                     <div class="card-body">
                         <div class="stepper">
@@ -97,6 +104,33 @@ import { IconComponent } from '../../core/icon.component';
     `,
 })
 export class StudentApplicationsComponent implements OnInit {
+    /** The application whose Withdraw button is waiting for its second click. */
+    readonly withdrawing = signal<string | null>(null);
+
+    /** Withdrawing is only possible before an offer is on the table. */
+    canWithdraw(app: Application): boolean {
+        if (app.withdrawn) return false;
+        return ['applied', 'shortlisted', 'aptitude', 'technical', 'hr'].includes(app.currentStage);
+    }
+
+    /** Two clicks, because a withdrawal cannot be undone from this page. */
+    askWithdraw(app: Application): void {
+        this.error.set('');
+        if (this.withdrawing() !== app.id) {
+            this.withdrawing.set(app.id);
+            this.message.set(`Press Confirm withdraw to take yourself out of ${app.company?.name || 'this drive'}.`);
+            return;
+        }
+        this.withdrawing.set(null);
+        this.api.withdrawApplication(app.id).subscribe({
+            next: (res) => {
+                this.apps.set(this.apps().map((row) => (row.id === app.id ? res.application : row)));
+                this.message.set(`You withdrew from ${app.company?.name || 'the drive'}.`);
+                setTimeout(() => this.message.set(''), 4000);
+            },
+            error: (err) => this.error.set(errorText(err)),
+        });
+    }
     /** The four stages a candidate walks, in order. */
     private readonly STEP_LABELS = ['Applied', 'Test', 'Interview', 'Offer'];
 

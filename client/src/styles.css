@@ -1639,10 +1639,14 @@ a { text-underline-offset: 3px; }
 .topbar {
   min-height: 68px;
   padding: 11px 26px;
-  background: color-mix(in srgb, var(--cpp-surface) 94%, transparent);
-  border-bottom-color: var(--cpp-line);
-  box-shadow: 0 3px 14px rgba(28, 47, 82, .045);
-  backdrop-filter: blur(14px);
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: color-mix(in srgb, var(--cpp-surface) 76%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--cpp-line) 65%, transparent);
+  box-shadow: 0 6px 26px rgba(28, 47, 82, .07);
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
 }
 .brand { gap: 11px; font-weight: 720; letter-spacing: -.025em; }
 .brand-mark {
@@ -3027,4 +3031,702 @@ body:has(.auth-landing-top)::-webkit-scrollbar,
 @media (max-width: 700px) {
   .user-chip--link .user-chip-text { display: none; }
   .user-chip--link { padding: 3px; }
+}
+
+/* -------------------------------------------------- notification bell */
+.bell-wrap { position: relative; }
+.bell-btn { position: relative; }
+.bell-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: #d93025;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 0 0 2px var(--cpp-surface);
+}
+.bell-panel {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 10px);
+  right: 0;
+  width: min(360px, 92vw);
+  max-height: min(70vh, 460px);
+  overflow-y: auto;
+  background: var(--cpp-surface);
+  border: 1px solid var(--cpp-line);
+  border-radius: 12px;
+  box-shadow: 0 18px 44px rgba(16, 24, 40, .18);
+}
+.bell-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--cpp-line);
+  position: sticky;
+  top: 0;
+  background: var(--cpp-surface);
+}
+.bell-empty { padding: 18px 14px; color: var(--cpp-ink-3); font-size: 13.5px; }
+.bell-item {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 11px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--cpp-line);
+  background: transparent;
+  cursor: pointer;
+  align-items: flex-start;
+}
+.bell-item:last-child { border-bottom: 0; }
+.bell-item:hover { background: var(--cpp-surface-2); }
+.bell-dot {
+  width: 8px; height: 8px; margin-top: 6px; border-radius: 50%;
+  background: transparent; flex: 0 0 auto;
+}
+.bell-item.unread .bell-dot { background: var(--cpp-accent); }
+.bell-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.bell-text strong { font-size: 13.5px; font-weight: 700; }
+.bell-body { font-size: 12.5px; color: var(--cpp-ink-2); }
+.bell-when { font-size: 11.5px; color: var(--cpp-ink-3); }
+@media (max-width: 700px) {
+  .bell-panel { position: fixed; left: 10px; right: 10px; top: 64px; width: auto; }
+}
+
+/* -------------------------------------------------- design pass: depth and rhythm */
+.card {
+  border-color: #e6ebf3;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 10px 24px -18px rgba(16, 24, 40, .35);
+  transition: box-shadow 160ms ease, transform 160ms ease, border-color 160ms ease;
+}
+.card:hover { box-shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 18px 38px -22px rgba(16, 24, 40, .45); }
+
+.stat-lg {
+  position: relative;
+  overflow: hidden;
+  padding: 18px 20px 17px;
+  border-color: #e6ebf3;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .9), rgba(255, 255, 255, 0) 58%),
+    var(--cpp-surface);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 12px 28px -20px rgba(16, 24, 40, .4);
+  transition: transform 170ms ease, box-shadow 170ms ease;
+}
+.stat-lg::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: linear-gradient(180deg, var(--cpp-accent), color-mix(in srgb, var(--cpp-accent) 30%, transparent));
+}
+.stat-lg:hover { transform: translateY(-2px); box-shadow: 0 2px 4px rgba(16, 24, 40, .05), 0 22px 42px -24px rgba(16, 24, 40, .5); }
+.stat-lg .cap { font-weight: 600; letter-spacing: .01em; }
+.stat-lg .num { font-size: clamp(34px, calc(31px + 0.3vw), 42px); letter-spacing: -.03em; }
+
+.table th {
+  font-size: clamp(11.5px, calc(10px + 0.18vw), 12.5px);
+  text-transform: uppercase;
+  letter-spacing: .07em;
+  color: var(--cpp-ink-3);
+  background: var(--cpp-surface-2);
+  border-bottom: 1px solid var(--cpp-line);
+}
+.table tbody tr { transition: background-color 120ms ease; }
+.table tbody tr:hover { background: color-mix(in srgb, var(--cpp-accent) 5%, var(--cpp-surface)); }
+
+.btn { border-radius: 9px; transition: transform 120ms ease, background-color 140ms ease, box-shadow 140ms ease; }
+.btn:active { transform: translateY(1px); }
+.btn:not(.ghost):not(.block) { box-shadow: 0 1px 2px rgba(16, 24, 40, .12); }
+
+.section-head h2 { letter-spacing: -.02em; }
+.dept-band {
+  box-shadow: 0 2px 4px rgba(16, 24, 40, .05), 0 24px 48px -30px rgba(16, 24, 40, .55);
+}
+
+/* The bell says so by itself when something new has arrived. */
+.bell-btn.has-unread {
+  background: color-mix(in srgb, #d93025 9%, var(--cpp-surface));
+  border-color: color-mix(in srgb, #d93025 32%, var(--cpp-line));
+  color: #b3261e;
+}
+.bell-btn.has-unread app-icon { animation: bellSwing 3.6s ease-in-out infinite; transform-origin: 50% 12%; }
+.bell-btn.has-unread::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 0 0 rgba(217, 48, 37, .32);
+  animation: bellRing 2.4s ease-out infinite;
+}
+@keyframes bellRing {
+  0% { box-shadow: 0 0 0 0 rgba(217, 48, 37, .30); }
+  70% { box-shadow: 0 0 0 9px rgba(217, 48, 37, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(217, 48, 37, 0); }
+}
+@keyframes bellSwing {
+  0%, 86%, 100% { transform: rotate(0deg); }
+  89% { transform: rotate(11deg); }
+  92% { transform: rotate(-9deg); }
+  95% { transform: rotate(5deg); }
+}
+.bell-item.unread { background: color-mix(in srgb, var(--cpp-accent) 6%, var(--cpp-surface)); }
+.bell-item.unread strong { color: var(--cpp-ink); }
+@media (prefers-reduced-motion: reduce) {
+  .bell-btn.has-unread::after, .bell-btn.has-unread app-icon { animation: none; }
+}
+
+/* -------------------------------------------------- assistant (floating chat) */
+.assist { position: fixed; right: 22px; bottom: 22px; z-index: 70; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; }
+.assist-btn {
+  width: 52px; height: 52px; border-radius: 50%; border: 0; cursor: pointer;
+  display: grid; place-items: center;
+  background: linear-gradient(135deg, #2b4a7d, #173a62);
+  color: #fff;
+  box-shadow: 0 10px 26px -10px rgba(23, 58, 98, .8), 0 2px 6px rgba(16, 24, 40, .2);
+  transition: transform 140ms ease, box-shadow 140ms ease;
+}
+.assist-btn:hover { transform: translateY(-2px); box-shadow: 0 16px 32px -12px rgba(23, 58, 98, .9); }
+.assist-panel {
+  width: min(380px, calc(100vw - 32px));
+  max-height: min(70vh, 560px);
+  display: flex; flex-direction: column;
+  background: var(--cpp-surface);
+  border: 1px solid var(--cpp-line);
+  border-radius: 14px;
+  box-shadow: 0 24px 60px -24px rgba(16, 24, 40, .55);
+  overflow: hidden;
+}
+.assist-head { display: flex; align-items: center; justify-content: space-between; padding: 11px 14px; border-bottom: 1px solid var(--cpp-line); background: var(--cpp-surface-2); }
+.assist-log { padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; flex: 1; min-height: 120px; }
+.assist-msg { display: flex; }
+.assist-msg span { padding: 9px 12px; border-radius: 12px; background: var(--cpp-surface-2); font-size: 13.5px; line-height: 1.5; max-width: 88%; }
+.assist-msg.mine { justify-content: flex-end; }
+.assist-msg.mine span { background: var(--cpp-accent); color: #fff; }
+.assist-chips { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 14px 10px; }
+.assist-chips .chip { cursor: pointer; font-size: 12px; }
+.assist-form { display: flex; gap: 8px; padding: 10px 12px 12px; border-top: 1px solid var(--cpp-line); }
+.assist-form .input { flex: 1; min-width: 0; }
+@media (max-width: 700px) {
+  .assist { right: 12px; bottom: 12px; }
+  .assist-panel { width: calc(100vw - 24px); }
+}
+
+/* ------------------------------------------------- glassy dashboard (TPO home)
+   Reference Kevin sent on Jan 1, 2027: frosted panels floating over a soft
+   colour wash, with a small lift on hover. Scoped with :has() so only the page
+   that carries the placement header picks it up. */
+body:has(.app-shell) .app-shell {
+  background:
+    radial-gradient(1250px 950px at 6% 0%, rgba(84, 116, 241, .58), transparent 62%),
+    radial-gradient(1050px 820px at 98% 4%, rgba(0, 190, 165, .46), transparent 62%),
+    radial-gradient(1150px 900px at 74% 52%, rgba(140, 116, 255, .34), transparent 66%),
+    radial-gradient(1250px 950px at 26% 98%, rgba(255, 166, 78, .42), transparent 66%),
+    var(--cpp-canvas);
+}
+body:has(.dept-band) .dept-band,
+body:has(.dept-band) .stat-lg,
+body:has(.dept-band) .card {
+  background: color-mix(in srgb, var(--cpp-surface) 40%, transparent);
+  border: 1px solid color-mix(in srgb, var(--cpp-surface) 18%, rgba(255, 255, 255, .9));
+  border-radius: 22px;
+  box-shadow: 0 20px 48px -28px rgba(24, 43, 79, .55), inset 0 1px 0 rgba(255, 255, 255, .55);
+  backdrop-filter: blur(18px) saturate(190%) brightness(1.04);
+  -webkit-backdrop-filter: blur(18px) saturate(190%) brightness(1.04);
+  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+}
+body:has(.dept-band) .dept-band { overflow: hidden; }
+body:has(.dept-band) .stat-lg:hover,
+body:has(.dept-band) .card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 30px 62px -30px rgba(24, 43, 79, .62), inset 0 1px 0 rgba(255, 255, 255, .65);
+}
+[data-theme="dark"] body:has(.dept-band) .dept-band,
+[data-theme="dark"] body:has(.dept-band) .stat-lg,
+[data-theme="dark"] body:has(.dept-band) .card {
+  background: color-mix(in srgb, var(--cpp-surface) 60%, transparent);
+  border-color: rgba(255, 255, 255, .10);
+  box-shadow: 0 22px 50px -28px rgba(0, 0, 0, .78), inset 0 1px 0 rgba(255, 255, 255, .07);
+}
+[data-theme="dark"] body:has(.app-shell) .app-shell {
+  background:
+    radial-gradient(820px 480px at 6% -10%, rgba(72, 104, 226, .30), transparent 64%),
+    radial-gradient(720px 420px at 94% -2%, rgba(0, 176, 155, .20), transparent 62%),
+    radial-gradient(780px 520px at 58% 108%, rgba(226, 138, 60, .16), transparent 64%),
+    var(--cpp-canvas);
+}
+
+/* ------------------------------------------- drive cards: floating tilt hover
+   Kevin's second reference (Jan 1, 2027): a card that tilts with the pointer and
+   catches a moving sheen. --tilt-* are set by TiltDirective. */
+.card.tilt {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 220ms ease, box-shadow 220ms ease, border-color 220ms ease;
+  will-change: transform;
+}
+.card.tilt:hover {
+  transform: perspective(1000px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) translateY(-8px) scale(1.012);
+  border-color: color-mix(in srgb, var(--cpp-accent) 26%, var(--cpp-line));
+  box-shadow: 0 34px 64px -32px rgba(24, 43, 79, .55), 0 6px 16px -10px rgba(24, 43, 79, .30);
+}
+/* Sheen rides on the card's own background so both pseudo-elements stay free
+   for the stacked deck behind it. */
+.card.tilt {
+  background-image: radial-gradient(420px circle at var(--tilt-mx, 50%) var(--tilt-my, 50%), rgba(255, 255, 255, var(--sheen, 0)), transparent 60%);
+}
+.card.tilt:hover { --sheen: .7; }
+[data-theme="dark"] .card.tilt {
+  background-image: radial-gradient(420px circle at var(--tilt-mx, 50%) var(--tilt-my, 50%), rgba(255, 255, 255, calc(var(--sheen, 0) * .18)), transparent 60%);
+}
+
+
+
+/* The shared entrance animation (riseIn, fill both) pins transform and beats the
+   hover rules below it, so cards that tilt or lift get their own entrance with
+   no fill mode and hand transform back once it ends. */
+@keyframes tiltIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; } }
+.card.tilt,
+body:has(.dept-band) .card,
+body:has(.dept-band) .stat-lg,
+body:has(.dept-band) .dept-band {
+  animation: tiltIn 220ms ease-out;
+}
+
+/* ------------------------------------------- glassy left panel (dashboard page)
+   Kevin, Jan 1, 2027: the left nav should read as glass too. Scoped to the
+   dashboard page, where the colour wash behind it gives the blur something to
+   pick up. */
+body:has(.app-shell) .sidebar {
+  margin: 12px 0 12px 12px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, .14);
+  background:
+    linear-gradient(180deg, rgba(26, 46, 82, .72) 0%, rgba(19, 34, 62, .66) 100%);
+  backdrop-filter: blur(26px) saturate(170%);
+  -webkit-backdrop-filter: blur(26px) saturate(170%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), 0 26px 60px -40px rgba(10, 24, 48, .8);
+}
+@media (min-width: 1024px) {
+  body:has(.app-shell) .layout { grid-template-columns: 270px minmax(0, 1fr); }
+  body:has(.app-shell) .sidebar { top: 128px; max-height: calc(100vh - 140px); padding-inline: 12px; }
+}
+body:has(.app-shell) .nav-link {
+  transition: background 160ms ease, color 160ms ease, transform 160ms ease;
+}
+body:has(.app-shell) .nav-link:hover {
+  background: rgba(255, 255, 255, .09);
+  transform: translateX(1px);
+}
+body:has(.app-shell) .nav-link.active {
+  background: rgba(255, 255, 255, .16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 10px 24px -18px rgba(0, 0, 0, .8);
+  backdrop-filter: blur(6px);
+}
+body:has(.app-shell) .sidebar .nav-title { color: rgba(214, 226, 244, .72); }
+[data-theme="dark"] body:has(.app-shell) .sidebar {
+  background: linear-gradient(180deg, rgba(18, 30, 54, .80) 0%, rgba(13, 23, 42, .72) 100%);
+  border-right-color: rgba(255, 255, 255, .08);
+}
+
+/* --------------------------------------------------- drive card, compact pass
+   The eligibility checklist used to fill the whole card. Now the card leads with
+   the company, CTC, seats and days left, and the checklist opens on demand. */
+.drive-card { display: flex; flex-direction: column; }
+.drive-top { display: flex; align-items: center; gap: 12px; padding: 18px 20px 0; }
+.drive-mark {
+  width: 42px; height: 42px; border-radius: 13px; flex: 0 0 auto;
+  display: grid; place-items: center; color: #fff; font-weight: 750; font-size: 15px; letter-spacing: .01em;
+  background: linear-gradient(145deg, #5474f1, #2944bd);
+  box-shadow: 0 8px 18px -10px rgba(41, 68, 189, .75);
+}
+.drive-mark.bad { background: linear-gradient(145deg, #f0919f, #cf4a60); box-shadow: 0 8px 18px -10px rgba(207, 74, 96, .6); }
+.drive-id { min-width: 0; }
+.drive-id h2 { font-size: clamp(15.4px, calc(14px + 0.18vw), 17.6px); letter-spacing: -.02em; }
+.drive-id .tiny { margin-top: 2px; }
+.drive-figures { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 15px 20px 0; }
+.drive-fig { display: flex; flex-direction: column; gap: 1px; }
+.drive-fig .fig { font-size: clamp(19.8px, calc(18px + 0.18vw), 23px); font-weight: 720; letter-spacing: -.025em; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.chips-row { padding: 14px 20px 0; }
+.drive-checkline {
+  display: flex; align-items: center; gap: 10px; width: calc(100% - 40px);
+  margin: 14px 20px 0; padding: 0; background: none; border: 0; cursor: pointer; text-align: left;
+}
+.drive-checkline:hover .tiny.muted { color: var(--cpp-accent); }
+.meter { width: 78px; height: 6px; border-radius: 999px; background: var(--cpp-line); overflow: hidden; flex: 0 0 auto; }
+.meter-fill { display: block; height: 100%; border-radius: 999px; background: var(--cpp-ok); transition: width 320ms ease; }
+.meter-fill.bad { background: var(--cpp-warn); }
+.drive-checks { padding: 12px 20px 0; }
+.drive-card .card-foot { margin-top: auto; padding: 16px 20px 17px; }
+
+/* ------------------------------------------------------ phone: app-style shell
+   Kevin, Jan 1, 2027: on a phone the app should read like a mobile app, not a
+   squeezed desktop page. Bottom tab bar, compact header, single-column drawer. */
+@media (max-width: 899px) {
+  .topbar { padding: 10px 14px; gap: 10px; row-gap: 0; align-items: center; }
+  .topbar .brand-sub, .topbar > .chip.accent, .topbar .stage-strip { display: none; }
+  .topbar .brand { font-size: 15px; }
+  .topbar .brand-mark, .topbar .brand-mark-img { width: 32px; height: 32px; border-radius: 10px; }
+  .topbar .nav-toggle { order: -1; min-height: 38px; padding: 0 12px; }
+  .topbar-right { gap: 6px; }
+  .topbar-right .user-chip-text { display: none; }
+  .topbar-right > .btn.ghost.sm:not(.bell-btn) { display: none; }
+  .user-chip { padding: 4px; }
+  main { padding-bottom: 96px; }
+  .assist-btn { bottom: 92px; right: 14px; }
+
+  /* drawer: one column, nothing truncated */
+  .sidebar.mobile-open .nav-group { display: flex; flex-direction: column; }
+  .sidebar.mobile-open .nav-link { width: 100%; }
+  .sidebar.mobile-open .nav-label { white-space: normal; }
+  .nav-group--foot { margin-top: auto; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .12); }
+
+  .mob-tabs {
+    position: fixed; z-index: 45; left: 10px; right: 10px;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px;
+    padding: 7px 6px;
+    border-radius: 20px;
+    background: color-mix(in srgb, var(--cpp-surface) 74%, transparent);
+    backdrop-filter: blur(20px) saturate(170%);
+    -webkit-backdrop-filter: blur(20px) saturate(170%);
+    border: 1px solid color-mix(in srgb, var(--cpp-surface) 40%, rgba(255, 255, 255, .8));
+    box-shadow: 0 18px 40px -22px rgba(16, 30, 58, .55), inset 0 1px 0 rgba(255, 255, 255, .6);
+  }
+  .mob-tab {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    padding: 6px 2px; border-radius: 14px; border: 0; background: none; cursor: pointer;
+    color: var(--cpp-ink-3); font: inherit; font-size: 10.5px; font-weight: 600; letter-spacing: -.01em;
+    text-decoration: none; transition: background 160ms ease, color 160ms ease;
+  }
+  .mob-tab app-icon { --icon-size: 21px; }
+  .mob-tab.active { color: var(--cpp-accent); background: color-mix(in srgb, var(--cpp-accent) 12%, transparent); }
+  .mob-tab:active { transform: scale(.96); }
+}
+@media (min-width: 900px) {
+  .mob-tabs { display: none; }
+  .nav-group--foot { display: none; }
+}
+
+/* ------------------------------------------------ phone: app-style header */
+.mob-head, .mob-quick, .mob-menu-btn { display: none; }
+
+@media (max-width: 860px) {
+  .topbar { flex-wrap: nowrap; gap: 8px; padding: 10px 13px; }
+  .topbar .brand, .topbar .user-chip, .topbar .nav-toggle { display: none; }
+  .topbar-right { flex-wrap: nowrap; gap: 6px; }
+  .mob-head { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; min-width: 0; }
+  .mob-avatar {
+    width: 40px; height: 40px; border-radius: 50%; flex: 0 0 auto;
+    display: grid; place-items: center; font-weight: 700; font-size: 15px; color: #173a62;
+    background: linear-gradient(135deg, #f7dcb0, #e9b871);
+    box-shadow: 0 6px 16px -10px rgba(16, 24, 40, .8);
+  }
+  .mob-hello { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+  .mob-greet { font-size: 11.5px; color: var(--cpp-ink-3); letter-spacing: .02em; }
+  .mob-hello strong { font-size: 15.5px; color: var(--cpp-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mob-menu-btn { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border-radius: 50%; }
+
+  .mob-quick {
+    display: flex; gap: 12px; padding: 2px 13px 14px;
+    overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  }
+  .mob-quick::-webkit-scrollbar { display: none; }
+  .mob-quick-item {
+    flex: 0 0 auto; width: 62px; padding: 0; border: 0; background: none; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    color: var(--cpp-ink-2); text-decoration: none;
+  }
+  .mob-quick-item .qi {
+    width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center;
+    color: var(--cpp-ink); border: 1px solid var(--cpp-line);
+    background: color-mix(in srgb, var(--cpp-surface) 72%, transparent);
+    box-shadow: 0 8px 18px -14px rgba(16, 24, 40, .9);
+    backdrop-filter: blur(14px) saturate(140%);
+  }
+  .mob-quick-item .qi app-icon { width: 21px; height: 21px; }
+  .mob-quick-item .ql { font-size: 10.8px; line-height: 1.2; text-align: center; }
+  .mob-quick-item.active .qi { color: #fff; background: linear-gradient(135deg, #2b4a7d, #173a62); border-color: transparent; }
+  .mob-quick-item.active .ql { color: var(--cpp-ink); font-weight: 600; }
+
+  /* the assistant opens from the quick row and the drawer on a phone */
+  .assist { bottom: 86px; right: 12px; }
+  .assist-btn { display: none; }
+}
+
+@media (max-width: 860px) {
+  /* the fixed tab bar must not sit on the last card */
+  .layout { padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
+  /* round icon buttons in the app header, like the phone reference */
+  .topbar-right .btn.ghost, .topbar-right .mob-menu-btn {
+    width: 38px; height: 38px; padding: 0; border-radius: 50%;
+    border: 1px solid var(--cpp-line);
+    background: color-mix(in srgb, var(--cpp-surface) 72%, transparent);
+    backdrop-filter: blur(14px) saturate(140%);
+  }
+  .topbar-right .btn.ghost app-icon, .topbar-right .mob-menu-btn app-icon { margin: 0; }
+}
+
+/* phone sign-in: the form comes first, the pitch becomes a footer strip */
+@media (max-width: 700px) {
+  .login-wrap .auth-swap { display: flex; flex-direction: column; gap: 10px; }
+  .auth-panel { order: 0; padding: 14px; border-radius: 14px; }
+  .auth-aside {
+    order: 1; min-height: 0; padding: 18px; margin: 0; border-radius: 14px;
+  }
+  .auth-aside-top, .auth-aside-inner p.muted, .auth-aside .auth-points, .auth-aside .auth-roles { display: none; }
+  .auth-aside-inner h2 { font-size: 20px; line-height: 1.25; margin: 6px 0 0; }
+  .auth-swap.is-register .auth-aside { order: 1; }
+  .auth-swap.is-register .auth-panel--register { order: 0; }
+}
+
+@media (max-width: 700px) {
+  /* register on a phone: form only, no pitch panel */
+  .auth-standalone-aside { display: none; }
+  .auth-standalone-panel { padding: 0; }
+  .auth-register-card { padding: 18px; border-radius: 14px; }
+}
+
+
+/* ---------------------------------------------------------------- job search */
+.job-search {
+  display: flex; align-items: center; gap: 0; margin-top: 20px;
+  padding: 6px; border: 1px solid var(--cpp-line); border-radius: 14px;
+  background: var(--cpp-surface); box-shadow: 0 18px 40px -30px rgba(16, 24, 40, .65);
+}
+.job-search-field { display: flex; align-items: center; gap: 9px; flex: 1 1 0; min-width: 0; padding: 0 12px; }
+.job-search-field app-icon { color: var(--cpp-ink-3); flex: 0 0 auto; }
+.job-search-field input {
+  width: 100%; border: 0; background: none; outline: none; font: inherit;
+  padding: 11px 0; color: var(--cpp-ink);
+}
+.job-search-split { width: 1px; align-self: stretch; background: var(--cpp-line); margin: 6px 2px; flex: 0 0 auto; }
+.job-search-go { border-radius: 10px; padding: 11px 20px; white-space: nowrap; }
+.land-job-search { max-width: 660px; }
+
+.job-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); margin-top: 12px; }
+.job-card {
+  display: flex; flex-direction: column; gap: 12px;
+  padding: 16px; border: 1px solid var(--cpp-line); border-radius: 16px;
+  background: var(--cpp-surface);
+  transition: border-color 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+}
+.job-card:hover { border-color: var(--cpp-accent); transform: translateY(-2px); box-shadow: 0 20px 40px -30px rgba(16, 24, 40, .7); }
+.job-card-top { display: flex; gap: 11px; align-items: flex-start; }
+.job-mark {
+  width: 40px; height: 40px; border-radius: 12px; flex: 0 0 auto;
+  display: grid; place-items: center; font-weight: 700; font-size: 14px;
+  color: #173a62; background: linear-gradient(135deg, #e8f0fb, #d7e6f8);
+}
+.job-role { margin: 0; font-size: 16.5px; line-height: 1.25; }
+.job-company { margin: 3px 0 0; font-size: 13px; color: var(--cpp-ink-2); }
+.job-facts { display: flex; gap: 18px; }
+.job-facts span { display: flex; flex-direction: column; }
+.job-facts b { font-size: 15px; color: var(--cpp-ink); }
+.job-facts em { font-style: normal; font-size: 11px; color: var(--cpp-ink-3); }
+.job-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.job-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto; }
+
+@media (max-width: 700px) {
+  .job-search { flex-direction: column; align-items: stretch; gap: 4px; padding: 8px; }
+  .job-search-field { padding: 2px 8px; border-bottom: 1px solid var(--cpp-line); }
+  .job-search-split { display: none; }
+  .job-search-go { margin-top: 6px; }
+  .job-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* the hero search sits in the middle of the page, not against the left edge */
+.land-job-search { margin-left: auto; margin-right: auto; width: 100%; }
+
+/* ---------------------------------------------------------------- glass pass
+   Kevin asked for the glassy treatment on the home page, login and registration.
+   Same recipe as the app's left panel: a translucent surface, a heavy blur and a
+   hairline border, over a soft colour wash so the blur has something to carry. */
+.login-wrap { position: relative; isolation: isolate; }
+.login-wrap::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(52% 42% at 12% 8%, rgba(122, 158, 255, .42), transparent 72%),
+    radial-gradient(46% 40% at 88% 16%, rgba(126, 224, 200, .36), transparent 72%),
+    radial-gradient(58% 52% at 62% 96%, rgba(255, 197, 152, .30), transparent 72%),
+    var(--cpp-bg);
+}
+.login-card {
+  background: color-mix(in srgb, var(--cpp-surface) 74%, transparent);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  border: 1px solid color-mix(in srgb, var(--cpp-ink) 10%, transparent);
+  box-shadow: 0 30px 70px -52px rgba(16, 24, 40, .95);
+}
+.auth-standalone-panel {
+  background: color-mix(in srgb, var(--cpp-surface) 74%, transparent);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  border-color: color-mix(in srgb, var(--cpp-ink) 10%, transparent);
+  box-shadow: 0 30px 70px -52px rgba(16, 24, 40, .95);
+}
+.auth-standalone-panel .login-card { background: transparent; backdrop-filter: none; box-shadow: none; }
+
+/* home page */
+.land-firstrun {
+  background: color-mix(in srgb, var(--cpp-surface) 74%, transparent);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  border-color: color-mix(in srgb, var(--cpp-ink) 10%, transparent);
+}
+.land-run-card {
+  background: color-mix(in srgb, var(--cpp-surface-2) 70%, transparent);
+  border-color: color-mix(in srgb, var(--cpp-ink) 9%, transparent);
+}
+.job-search {
+  background: color-mix(in srgb, #ffffff 76%, transparent);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border-color: rgba(255, 255, 255, .55);
+}
+.job-search-field input { color: #17243a; }
+.job-search-field app-icon { color: #4a5b73; }
+.job-search-split { background: rgba(23, 36, 58, .14); }
+.job-search-field input::placeholder { color: #6b7a90; }
+
+/* glass pass, part 2: the panels behind the cards were painting an opaque plate,
+   which hid the wash and the blur. Make the plate translucent, the card frosted. */
+.login-wrap .auth-panel {
+  background: color-mix(in srgb, #ffffff 30%, transparent);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.login-wrap .auth-panel .login-card {
+  background: color-mix(in srgb, #ffffff 62%, transparent);
+  backdrop-filter: blur(24px) saturate(155%);
+  -webkit-backdrop-filter: blur(24px) saturate(155%);
+  border: 1px solid rgba(255, 255, 255, .68);
+  box-shadow: 0 26px 60px -42px rgba(16, 24, 40, .95);
+}
+.login-wrap .auth-aside-inner {
+  background: linear-gradient(160deg, rgba(23, 58, 98, .92), rgba(16, 43, 75, .88));
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border-color: rgba(255, 255, 255, .16);
+  box-shadow: 0 26px 60px -44px rgba(6, 20, 40, .95);
+}
+.login-wrap .auth-standalone-panel {
+  background: color-mix(in srgb, #ffffff 58%, transparent);
+  backdrop-filter: blur(24px) saturate(155%);
+  -webkit-backdrop-filter: blur(24px) saturate(155%);
+  border-color: rgba(255, 255, 255, .7);
+  box-shadow: 0 26px 70px -46px rgba(16, 24, 40, .95);
+}
+.login-wrap .auth-standalone-aside {
+  background: linear-gradient(160deg, rgba(23, 58, 98, .94), rgba(16, 43, 75, .9));
+  border-color: rgba(255, 255, 255, .14);
+}
+
+/* glass pass, part 3: the login page was one opaque white plate. Make the plate
+   itself the glass, so the wash behind it shows through on both halves. */
+.login-wrap:has(.auth-swap) {
+  background:
+    radial-gradient(52% 46% at 8% 4%, rgba(116, 154, 255, .55), transparent 70%),
+    radial-gradient(46% 44% at 92% 10%, rgba(120, 226, 199, .48), transparent 70%),
+    radial-gradient(62% 58% at 58% 102%, rgba(255, 193, 146, .45), transparent 70%),
+    #edf1f8;
+}
+.login-wrap:has(.auth-swap) .auth-swap {
+  background: color-mix(in srgb, #ffffff 40%, transparent);
+  backdrop-filter: blur(26px) saturate(165%);
+  -webkit-backdrop-filter: blur(26px) saturate(165%);
+  border: 1px solid rgba(255, 255, 255, .62);
+  box-shadow: 0 34px 90px -58px rgba(16, 24, 40, .95);
+}
+.login-wrap .auth-swap .auth-panel { background: transparent; }
+.login-wrap .auth-swap .auth-aside {
+  background: linear-gradient(150deg, rgba(25, 59, 104, .88) 0%, rgba(23, 43, 80, .84) 52%, rgba(16, 43, 60, .82) 100%);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  border-left: 1px solid rgba(255, 255, 255, .14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12);
+}
+.auth-panel.auth-panel--login .login-card,
+.auth-panel--register .login-card {
+  background: color-mix(in srgb, #ffffff 62%, transparent);
+  backdrop-filter: blur(20px) saturate(155%);
+  -webkit-backdrop-filter: blur(20px) saturate(155%);
+  border: 1px solid rgba(255, 255, 255, .7);
+  border-radius: 14px;
+  padding: 18px 20px;
+  box-shadow: 0 26px 60px -48px rgba(16, 24, 40, .95);
+}
+
+/* one glass panel per side: the aside's inner card would stack a second plate */
+.login-wrap .auth-swap .auth-aside .auth-aside-inner {
+  background: transparent; border: 0; box-shadow: none;
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+
+/* register page: same wash and glass, and no second frame inside the panel */
+.login-wrap:not(:has(.auth-swap)) {
+  background:
+    radial-gradient(50% 44% at 6% 6%, rgba(116, 154, 255, .55), transparent 70%),
+    radial-gradient(44% 42% at 94% 8%, rgba(120, 226, 199, .5), transparent 70%),
+    radial-gradient(60% 56% at 62% 100%, rgba(255, 193, 146, .42), transparent 70%),
+    #eef2f9;
+}
+.login-wrap .auth-register-card,
+.login-wrap .auth-standalone-panel .login-card {
+  background: transparent; border: 0; box-shadow: none; backdrop-filter: none;
+  -webkit-backdrop-filter: none; padding: 0; border-radius: 0;
+}
+
+.login-wrap:not(:has(.auth-swap)):has(.auth-landing-top) {
+  background:
+    radial-gradient(50% 44% at 6% 6%, rgba(116, 154, 255, .58), transparent 70%),
+    radial-gradient(44% 42% at 94% 8%, rgba(120, 226, 199, .52), transparent 70%),
+    radial-gradient(60% 56% at 62% 100%, rgba(255, 193, 146, .44), transparent 70%),
+    #eef2f9;
+}
+.login-wrap:not(:has(.auth-swap)) .auth-standalone-aside {
+  background: linear-gradient(150deg, rgba(25, 59, 104, .9) 0%, rgba(23, 43, 80, .86) 52%, rgba(16, 43, 60, .84) 100%);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  border-color: rgba(255, 255, 255, .14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12);
+}
+
+/* the home panel sits over the navy hero, so its glass needs more body than the
+   sign-in plate or the muted labels wash out */
+.land-firstrun {
+  background: color-mix(in srgb, var(--cpp-surface) 88%, transparent);
+  border-color: rgba(255, 255, 255, .5);
+}
+.land-run-card { background: color-mix(in srgb, var(--cpp-surface) 82%, transparent); }
+
+.land-firstrun { background: color-mix(in srgb, var(--cpp-surface) 93%, transparent); }
+.land-run-card { background: color-mix(in srgb, var(--cpp-surface) 90%, transparent); }
+
+.land-run-card .land-strip-chip em { color: var(--cpp-ink); }
+
+/* the hero paints white text; the sample cards inside it need their own ink */
+.land-run-card { color: var(--cpp-ink-2); }
+.land-run-card .land-strip-chip { font-size: clamp(12px, calc(10px + 0.18vw), 12.5px); font-weight: 650; color: var(--cpp-accent); }
+
+/* ------------------------------------------------------------ tab rows on a phone
+   A page with three or more tabs (Students / Verification queue / Add students) has to
+   share the width at phone size: the tabs wrap onto a second line instead of the last
+   one being cut off at the card edge. Kept at the end of the sheet so it wins over the
+   base .tab rule above. */
+@media (max-width: 760px) {
+  .tabs { flex-wrap: wrap; gap: 4px; align-items: stretch; }
+  .tab { flex: 1 1 40%; min-width: 0; white-space: normal; text-align: center; line-height: 1.25; padding: 8px 8px; }
 }

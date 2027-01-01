@@ -321,21 +321,47 @@ export class RegisterComponent implements OnInit {
     readonly verifyTick = signal(0);
     private pendingEmail = '';
 
+    /** Which form is waiting on a code, so the right thing happens once it lands. */
+    private pendingRole: 'college' | 'student' | 'recruiter' | 'mentor' = 'college';
+
     checkCode(code: string): void {
         this.busy.set(true);
         this.error.set('');
         this.auth.verifyOtp(this.pendingEmail, 'register', code).subscribe({
-            next: () => {
+            next: (res: any) => {
                 this.busy.set(false);
-                const file = this.logoFile();
-                if (!file) { this.router.navigateByUrl('/tpo/plan'); return; }
-                this.api.uploadCollegeLogo(file).subscribe({
-                    next: () => this.router.navigateByUrl('/tpo/plan'),
-                    error: () => this.router.navigateByUrl('/tpo/plan'),
-                });
+                if (this.pendingRole === 'college') {
+                    const file = this.logoFile();
+                    if (!file) { this.router.navigateByUrl('/tpo/plan'); return; }
+                    this.api.uploadCollegeLogo(file).subscribe({
+                        next: () => this.router.navigateByUrl('/tpo/plan'),
+                        error: () => this.router.navigateByUrl('/tpo/plan'),
+                    });
+                    return;
+                }
+                if (this.pendingRole === 'mentor') {
+                    // A confirmed address only gets a mentor into the review queue.
+                    this.verifyFor.set(null);
+                    this.verifyHint.set(null);
+                    this.waitingMessage.set('Your address is confirmed. The platform administrator reviews new mentor profiles before they are listed, and you can sign in once it is approved.');
+                    this.waiting.set(true);
+                    return;
+                }
+                const role = res?.user?.role;
+                this.router.navigateByUrl(role ? homeFor(role) : '/login');
             },
             error: (err) => { this.busy.set(false); this.error.set(this.plainError(err)); },
         });
+    }
+
+    /** A signup that waits for its code: show the six boxes and remember who it was. */
+    private startVerify(res: any, role: 'student' | 'recruiter' | 'mentor'): void {
+        this.pendingRole = role;
+        this.pendingEmail = res?.email || '';
+        this.verifyFor.set(this.pendingEmail);
+        this.verifyHint.set(res?.testHook ? String(res?.devCode || '') : null);
+        this.verifyTick.set(this.verifyTick() + 1);
+        this.busy.set(false);
     }
 
     resendCode(): void {
@@ -372,6 +398,7 @@ export class RegisterComponent implements OnInit {
             next: (res: any) => {
                 // The account is created but not usable yet: the code went to the
                 // address on this form, and the page waits for it.
+                this.pendingRole = 'college';
                 if (res?.requiresVerification) {
                     this.busy.set(false);
                     this.pendingEmail = res.email || normalizeEmail(this.college.contactEmail);
@@ -401,8 +428,12 @@ export class RegisterComponent implements OnInit {
         this.busy.set(true);
         this.error.set('');
         this.auth.registerRecruiter({ ...this.recruiter, email: normalizeEmail(this.recruiter.email) }).subscribe({
-            next: () => this.router.navigateByUrl('/recruiter'),
-            error: (err) => { this.busy.set(false); this.error.set(errorText(err)); },
+            next: (res: any) => {
+                if (res?.requiresVerification) { this.startVerify(res, 'recruiter'); return; }
+                this.busy.set(false);
+                this.router.navigateByUrl('/recruiter');
+            },
+            error: (err) => { this.busy.set(false); this.error.set(this.plainError(err)); },
         });
     }
 
@@ -417,12 +448,13 @@ export class RegisterComponent implements OnInit {
             ratePerSession: Number(this.mentor.ratePerSession),
             bio: this.mentor.bio,
         }).subscribe({
-            next: (res) => {
+            next: (res: any) => {
+                if (res?.requiresVerification) { this.startVerify(res, 'mentor'); return; }
                 this.busy.set(false);
                 this.waitingMessage.set(res.message);
                 this.waiting.set(true);
             },
-            error: (err) => { this.busy.set(false); this.error.set(errorText(err)); },
+            error: (err) => { this.busy.set(false); this.error.set(this.plainError(err)); },
         });
     }
 
@@ -430,8 +462,12 @@ export class RegisterComponent implements OnInit {
         this.busy.set(true);
         this.error.set('');
         this.auth.registerStudent({ ...this.student, email: normalizeEmail(this.student.email) }).subscribe({
-            next: (session) => this.router.navigateByUrl(homeFor(session.user.role)),
-            error: (err) => { this.busy.set(false); this.error.set(errorText(err)); },
+            next: (session: any) => {
+                if (session?.requiresVerification) { this.startVerify(session, 'student'); return; }
+                this.busy.set(false);
+                this.router.navigateByUrl(homeFor(session.user.role));
+            },
+            error: (err) => { this.busy.set(false); this.error.set(this.plainError(err)); },
         });
     }
 }
