@@ -1,31 +1,15 @@
+
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "services": {
-    "client": {
-      "root": "client",
-      "framework": "angular"
-    },
-    "server": {
-      "root": "server",
-      "framework": "express"
-    }
+  "framework": null,
+  "installCommand": "npm --prefix client install && npm --prefix server install",
+  "buildCommand": "npm --prefix client run build",
+  "outputDirectory": "client/dist/client/browser",
+  "functions": {
+    "api/index.js": { "maxDuration": 30, "memory": 1024 }
   },
   "rewrites": [
-    {
-      "source": "/api/(.*)",
-      "destination": {
-        "service": "server"
-      }
-    },
-    {
-      "source": "/(.*)",
-      "destination": {
-        "service": "client"
-      }
-    }
+    { "source": "/api/(.*)", "destination": "/api/index.js" },
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]
 }
-
-"bindings": [
-  { "type": "service", "service": "inventory", "format": "url", "env": "INVENTORY_URL" }
-]
