@@ -3837,9 +3837,13 @@ const TICKET_CATEGORIES = [
   { id: 'college_conduct', label: 'Complaint about my college', audience: 'admin', about: 'college' },
   { id: 'payment', label: 'Payment or refund', audience: 'admin', about: 'payment' },
   { id: 'technical', label: 'Technical problem', audience: 'admin', about: 'none' },
-  { id: 'accountUpdates', label: 'Something else', audience: 'admin', about: 'none' },
+  { id: 'other', label: 'Something else', audience: 'admin', about: 'none' },
 ];
-const TICKET_STATUSES = ['open', 'in_progress', 'resolved'];
+// A ticket is never closed by staff alone: closing moves it to awaiting_student and
+// the person who raised it says whether it is really fixed. Only their confirmation
+// makes it 'resolved'.
+const TICKET_STATUSES = ['open', 'in_progress', 'awaiting_student', 'resolved'];
+const STATUS_LABELS = { open: 'Open', in_progress: 'In progress', awaiting_student: 'Waiting for student', resolved: 'Resolved' };
 const categoryOf = (id) => TICKET_CATEGORIES.find((c) => c.id === id) || null;
 
 function ticketCard(ticket) {
@@ -3848,6 +3852,7 @@ function ticketCard(ticket) {
     ...ticket,
     tenantName: tenant ? tenant.name : 'Platform',
     categoryLabel: categoryOf(ticket.category)?.label || ticket.category,
+    statusLabel: STATUS_LABELS[ticket.status] || ticket.status,
   };
 }
 
@@ -3870,6 +3875,23 @@ function ticketWatchers(ticket) {
   for (const u of db.users.filter((x) => x.role === 'super_admin')) ids.add(u.id);
   return ids;
 }
+
+/**
+ * Mails one party about a ticket. Support mail is a college/platform update, so it
+ * obeys the "Account and college updates" switch like the rest.
+ */
+function mailTicket(userId, ticket, subject, body) {
+  const user = userId ? findUser(userId) : null;
+  if (!user || !user.email) return;
+  sendEmail({ to: user.email, subject, text: body, category: 'accountUpdates', tenantId: ticket.tenantId, actorUserId: null, event: 'ticket.update' }).catch(() => {});
+}
+
+/** Everyone who works this ticket, minus one person (usually the actor). */
+function ticketStaff(ticket, exceptUserId = null) {
+  return [...ticketWatchers(ticket)].filter((id) => id !== exceptUserId);
+}
+
+const ticketLink = (ticket) => `${appLink()}/support?ticket=${ticket.id}`;
 
 function ticketEvent(ticket, actor, action, note = '') {
   ticket.events.push({
@@ -4005,6 +4027,16 @@ api.post('/tickets', authenticate, async (req, res) => {
       body: `${user.name} raised "${category.label}".`,
       kind: 'info', link: `/support?ticket=${ticket.id}`, tenantId: ticket.tenantId,
     });
+    mailTicket(userId, ticket, `New ${category.audience === 'college' ? 'college' : 'platform'} request: ${ticket.subject}`, [
+      `${user.name} (${user.role === 'student' ? 'student' : user.role}) raised a request.`,
+      '',
+      `Subject: ${ticket.subject}`,
+      `About: ${category.label}${ticket.aboutLabel ? ` · ${ticket.aboutLabel}` : ''}`,
+      '',
+      ticket.detail,
+      '',
+      `Open the thread and reply: ${ticketLink(ticket)}`,
+    ].join('\n'));
   }
   audit({ tenantId: ticket.tenantId, actorUserId: user.id, action: 'ticket.created', entityType: 'ticket', entityId: ticket.id, metadata: { category: ticket.category, audience: ticket.audience, about: ticket.aboutType } });
   res.status(201).json({ ticket: ticketCard(ticket), message: 'Request raised.' });
@@ -4041,7 +4073,14 @@ api.get('/tickets/:id', authenticate, (req, res) => {
   // Answer exactly as if it did not exist: the person a complaint is about must not
   // learn that it exists, let alone what it says.
   if (!canSeeTicket(req.user, ticket)) return res.status(404).json({ error: 'Request not found' });
-  res.json({ ticket: ticketCard(ticket), canReply: true, canResolve: req.user.role === 'super_admin' || (req.user.role === 'tpo' && ticket.audience === 'college' && ticket.tenantId === req.user.tenantId) });
+  const staff = req.user.role === 'super_admin' || (req.user.role === 'tpo' && ticket.audience === 'college' && ticket.tenantId === req.user.tenantId);
+  res.json({
+    ticket: ticketCard(ticket),
+    canReply: true,
+    canResolve: staff,
+    canConfirm: !staff && ticket.raisedByUserId === req.user.id && ticket.status === 'awaiting_student',
+    statusLabels: STATUS_LABELS,
+  });
 });
 
 api.post('/tickets/:id/reply', authenticate, (req, res) => {
@@ -4058,19 +4097,35 @@ api.post('/tickets/:id/reply', authenticate, (req, res) => {
     return res.json({ ticket: ticketCard(ticket), duplicate: true });
   }
   ticket.messages.push({ id: nextId('tmsg'), authorUserId: req.user.id, authorName: req.user.name, authorRole: req.user.role, body, kind: 'reply', createdAt: now });
+  const fromRaiser = req.user.id === ticket.raisedByUserId;
   const wasOpen = ticket.status === 'open';
-  // Staff answering moves it to in progress; the raiser answering leaves it where it is.
-  if (wasOpen && req.user.id !== ticket.raisedByUserId) ticket.status = 'in_progress';
+  // Staff answering moves it to in progress. The raiser writing while a close is
+  // waiting for their confirmation means it is not fixed: back to the staff.
+  if (wasOpen && !fromRaiser) ticket.status = 'in_progress';
+  if (fromRaiser && ticket.status === 'awaiting_student') {
+    ticket.status = 'open';
+    ticket.resolvedAt = null;
+    ticket.resolvedBy = null;
+  }
   ticketEvent(ticket, req.user, 'replied', '');
   const heard = new Set();
-  if (ticket.raisedByUserId !== req.user.id) heard.add(ticket.raisedByUserId);
-  for (const userId of ticketWatchers(ticket)) if (userId !== req.user.id) heard.add(userId);
+  if (!fromRaiser) heard.add(ticket.raisedByUserId);
+  for (const userId of ticketStaff(ticket, req.user.id)) heard.add(userId);
+  heard.delete(null);
   for (const userId of heard) {
+    if (userId === req.user.id) continue;
     notifyUser(userId, {
       title: `Reply on "${ticket.subject}"`,
       body: `${req.user.name}: ${body.slice(0, 120)}`,
       kind: 'info', link: `/support?ticket=${ticket.id}`, tenantId: ticket.tenantId,
     });
+    mailTicket(userId, ticket, `Reply on "${ticket.subject}"`, [
+      `${req.user.name} replied on the request "${ticket.subject}".`,
+      '',
+      body,
+      '',
+      `Read the thread and answer: ${ticketLink(ticket)}`,
+    ].join('\n'));
   }
   audit({ tenantId: ticket.tenantId, actorUserId: req.user.id, action: 'ticket.replied', entityType: 'ticket', entityId: ticket.id, metadata: {} });
   res.json({ ticket: ticketCard(ticket) });
@@ -4084,15 +4139,92 @@ api.patch('/tickets/:id/status', authenticate, (req, res) => {
   const allowed = req.user.role === 'super_admin'
     || (req.user.role === 'tpo' && ticket.audience === 'college' && ticket.tenantId === req.user.tenantId);
   if (!allowed) return res.status(403).json({ error: 'Only the placement cell or the platform can change this status' });
-  ticket.status = status;
-  ticket.resolvedAt = status === 'resolved' ? new Date().toISOString() : null;
-  ticket.resolvedBy = status === 'resolved' ? req.user.name : null;
-  ticketEvent(ticket, req.user, 'status', status === 'resolved' ? 'Marked resolved' : status === 'in_progress' ? 'Moved to in progress' : 'Reopened');
-  for (const userId of ticketWatchers(ticket)) {
-    if (userId === req.user.id) continue;
-    notifyUser(userId, { title: `"${ticket.subject}" is ${status === 'resolved' ? 'resolved' : status === 'in_progress' ? 'in progress' : 'open again'}`, body: `Updated by ${req.user.name}.`, kind: 'info', link: `/support?ticket=${ticket.id}`, tenantId: ticket.tenantId });
+  // Staff cannot close a ticket on their own word: their close is a question to the
+  // person who raised it, and only that person's confirmation makes it resolved.
+  const asked = status === 'resolved' ? 'awaiting_student' : status;
+  ticket.status = asked;
+  ticket.resolvedAt = null;
+  ticket.resolvedBy = null;
+  ticket.closedByName = asked === 'awaiting_student' ? req.user.name : null;
+  ticket.closedAt = asked === 'awaiting_student' ? new Date().toISOString() : null;
+  ticketEvent(ticket, req.user, 'status', asked === 'awaiting_student' ? 'Closed, waiting for the student to confirm' : asked === 'in_progress' ? 'Moved to in progress' : 'Reopened');
+  if (asked === 'awaiting_student') {
+    const raiser = findUser(ticket.raisedByUserId);
+    notifyUser(ticket.raisedByUserId, {
+      title: `"${ticket.subject}" is marked solved - is it?`,
+      body: `${req.user.name} closed this request. Confirm it is solved, or send it back if it is not.`,
+      kind: 'info', link: `/support?ticket=${ticket.id}`, tenantId: ticket.tenantId,
+    });
+    mailTicket(ticket.raisedByUserId, ticket, `Is this solved? "${ticket.subject}"`, [
+      `${req.user.name} marked your request as solved.`,
+      '',
+      `Subject: ${ticket.subject}`,
+      '',
+      'If it is solved, confirm it and the request closes for good. If it is not, send it back and the thread opens again.',
+      '',
+      `Confirm or send it back: ${ticketLink(ticket)}`,
+    ].join('\n'));
+    if (!raiser) { /* the account is gone; the platform still sees the ticket */ }
+  } else {
+    for (const userId of ticketWatchers(ticket)) {
+      if (userId === req.user.id) continue;
+      notifyUser(userId, { title: `"${ticket.subject}" is ${asked === 'in_progress' ? 'in progress' : 'open again'}`, body: `Updated by ${req.user.name}.`, kind: 'info', link: `/support?ticket=${ticket.id}`, tenantId: ticket.tenantId });
+    }
   }
-  audit({ tenantId: ticket.tenantId, actorUserId: req.user.id, action: 'ticket.status', entityType: 'ticket', entityId: ticket.id, metadata: { status } });
+  audit({ tenantId: ticket.tenantId, actorUserId: req.user.id, action: 'ticket.status', entityType: 'ticket', entityId: ticket.id, metadata: { status: asked } });
+  res.json({ ticket: ticketCard(ticket) });
+});
+
+// The person who raised it has the last word. Confirming closes it for good; sending
+// it back puts it in front of the placement cell or the platform again.
+api.post('/tickets/:id/confirm', authenticate, (req, res) => {
+  const ticket = db.tickets.find((t) => t.id === req.params.id);
+  if (!ticket || !canSeeTicket(req.user, ticket)) return res.status(404).json({ error: 'Request not found' });
+  if (ticket.raisedByUserId !== req.user.id) return res.status(403).json({ error: 'Only the person who raised this request can confirm it' });
+  if (ticket.status === 'resolved') return res.json({ ticket: ticketCard(ticket), alreadyResolved: true });
+  if (ticket.status !== 'awaiting_student') return res.status(409).json({ error: 'This request is not waiting for your confirmation.' });
+  ticket.status = 'resolved';
+  ticket.resolvedAt = new Date().toISOString();
+  ticket.resolvedBy = req.user.name;
+  ticketEvent(ticket, req.user, 'confirmed', 'Confirmed solved');
+  for (const userId of ticketStaff(ticket)) {
+    notifyUser(userId, { title: `"${ticket.subject}" is confirmed solved`, body: `${req.user.name} confirmed the fix.`, kind: 'info', link: `/support?ticket=${ticket.id}`, tenantId: ticket.tenantId });
+    mailTicket(userId, ticket, `Confirmed solved: "${ticket.subject}"`, [
+      `${req.user.name} confirmed that "${ticket.subject}" is solved.`,
+      '',
+      `The thread is closed: ${ticketLink(ticket)}`,
+    ].join('\n'));
+  }
+  audit({ tenantId: ticket.tenantId, actorUserId: req.user.id, action: 'ticket.confirmed', entityType: 'ticket', entityId: ticket.id, metadata: {} });
+  res.json({ ticket: ticketCard(ticket) });
+});
+
+api.post('/tickets/:id/reopen', authenticate, (req, res) => {
+  const ticket = db.tickets.find((t) => t.id === req.params.id);
+  if (!ticket || !canSeeTicket(req.user, ticket)) return res.status(404).json({ error: 'Request not found' });
+  if (ticket.raisedByUserId !== req.user.id) return res.status(403).json({ error: 'Only the person who raised this request can send it back' });
+  if (ticket.status === 'open') return res.json({ ticket: ticketCard(ticket), alreadyOpen: true });
+  const note = clean(req.body?.reason);
+  ticket.status = 'open';
+  ticket.resolvedAt = null;
+  ticket.resolvedBy = null;
+  // What they typed is part of the conversation, not a hidden reason field.
+  if (note.length >= 2) {
+    ticket.messages.push({ id: nextId('tmsg'), authorUserId: req.user.id, authorName: req.user.name, authorRole: req.user.role, body: note, kind: 'reply', createdAt: new Date().toISOString() });
+  }
+  ticketEvent(ticket, req.user, 'reopened', 'Sent back, not solved');
+  for (const userId of ticketStaff(ticket)) {
+    notifyUser(userId, { title: `"${ticket.subject}" is not solved`, body: `${req.user.name} sent it back${note ? `: ${note.slice(0, 120)}` : '.'}`, kind: 'info', link: `/support?ticket=${ticket.id}`, tenantId: ticket.tenantId });
+    mailTicket(userId, ticket, `Still not solved: "${ticket.subject}"`, [
+      `${req.user.name} says the request is not solved.`,
+      '',
+      `Subject: ${ticket.subject}`,
+      note ? `They wrote: ${note}` : '',
+      '',
+      `Pick it up again: ${ticketLink(ticket)}`,
+    ].filter(Boolean).join('\n'));
+  }
+  audit({ tenantId: ticket.tenantId, actorUserId: req.user.id, action: 'ticket.reopened', entityType: 'ticket', entityId: ticket.id, metadata: {} });
   res.json({ ticket: ticketCard(ticket) });
 });
 

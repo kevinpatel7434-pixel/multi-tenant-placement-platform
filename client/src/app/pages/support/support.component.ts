@@ -20,7 +20,9 @@ import { SkeletonComponent } from '../../core/skeleton.component';
                 <h1>Support</h1>
                 <p class="sub">{{ scopeLine() }}</p>
             </div>
-            <button type="button" class="btn" (click)="startNew()"><app-icon name="add"></app-icon>New request</button>
+            @if (!isAdmin()) {
+                <button type="button" class="btn" (click)="startNew()"><app-icon name="add"></app-icon>New request</button>
+            }
         </div>
 
         @if (notice()) { <div class="notice ok" style="margin-bottom: 14px">{{ notice() }}</div> }
@@ -33,7 +35,7 @@ import { SkeletonComponent } from '../../core/skeleton.component';
                         <h2>Raise a request</h2>
                         <div class="card-title-note">A college request goes to your placement cell and the platform. A complaint goes to the platform only.</div>
                     </div>
-                    <button type="button" class="btn ghost sm" (click)="cancelNew()"><app-icon name="close"></app-icon></button>
+                    <button type="button" class="btn ghost sm x-close" (click)="cancelNew()" aria-label="Close" title="Close"><app-icon name="close"></app-icon></button>
                 </div>
                 <div class="card-body">
                     <div class="row">
@@ -81,7 +83,7 @@ import { SkeletonComponent } from '../../core/skeleton.component';
                     </div>
                     <div class="inline" style="gap: 8px">
                         @if (t.priority === 'high') { <span class="chip bad">High priority</span> }
-                        <span class="chip" [class.warn]="t.status === 'open'" [class.accent]="t.status === 'in_progress'" [class.ok]="t.status === 'resolved'">{{ statusLabel(t.status) }}</span>
+                        <span class="chip" [class.warn]="t.status === 'open' || t.status === 'awaiting_student'" [class.accent]="t.status === 'in_progress'" [class.ok]="t.status === 'resolved'">{{ statusLabel(t.status) }}</span>
                     </div>
                 </div>
                 <div class="card-body">
@@ -93,8 +95,12 @@ import { SkeletonComponent } from '../../core/skeleton.component';
                     @if (canResolve()) {
                         <div class="inline" style="gap: 8px; margin-bottom: 14px; flex-wrap: wrap">
                             <span class="tiny muted">Status</span>
-                            @for (s of statuses(); track s) {
-                                <button type="button" class="btn sm" [class.ghost]="t.status !== s" [disabled]="t.status === s || busy()" (click)="setStatus(s)">{{ statusLabel(s) }}</button>
+                            <button type="button" class="btn sm" [class.ghost]="t.status !== 'open'" [disabled]="t.status === 'open' || busy()" (click)="setStatus('open')">Open</button>
+                            <button type="button" class="btn sm" [class.ghost]="t.status !== 'in_progress'" [disabled]="t.status === 'in_progress' || busy()" (click)="setStatus('in_progress')">In progress</button>
+                            @if (t.status !== 'awaiting_student' && t.status !== 'resolved') {
+                                <button type="button" class="btn sm" [disabled]="busy()" (click)="setStatus('resolved')">
+                                    <app-icon name="checkcircle"></app-icon>Close and ask {{ t.raisedByName.split(' ')[0] }} to confirm
+                                </button>
                             }
                         </div>
                     }
@@ -106,6 +112,20 @@ import { SkeletonComponent } from '../../core/skeleton.component';
                             </div>
                         }
                     </div>
+                    @if (canConfirm() && t.status === 'awaiting_student') {
+                        <div class="notice accent" style="margin: 14px 0">
+                            <div style="font-weight: 600; margin-bottom: 4px">{{ t.closedByName || 'The team' }} marked this solved. Is it?</div>
+                            <div class="tiny" style="margin-bottom: 10px">Confirm and the request closes for good. Send it back and it returns to whoever was answering it.</div>
+                            <div class="inline" style="gap: 8px; flex-wrap: wrap">
+                                <button type="button" class="btn sm" [disabled]="busy()" (click)="confirmSolved()">
+                                    <app-icon name="checkcircle"></app-icon>Yes, it is solved
+                                </button>
+                                <button type="button" class="btn sm ghost" [disabled]="busy()" (click)="sendBack()">
+                                    <app-icon name="close"></app-icon>No, still a problem
+                                </button>
+                            </div>
+                        </div>
+                    }
                     @if (t.status !== 'resolved') {
                         <div class="field" style="margin-top: 14px">
                             <label class="label" for="treply">Reply</label>
@@ -169,7 +189,7 @@ import { SkeletonComponent } from '../../core/skeleton.component';
                                         </td>
                                         <td>{{ t.categoryLabel }}</td>
                                         <td>{{ when(t.updatedAt) }}</td>
-                                        <td><span class="chip" [class.warn]="t.status === 'open'" [class.accent]="t.status === 'in_progress'" [class.ok]="t.status === 'resolved'">{{ statusLabel(t.status) }}</span></td>
+                                        <td><span class="chip" [class.warn]="t.status === 'open' || t.status === 'awaiting_student'" [class.accent]="t.status === 'in_progress'" [class.ok]="t.status === 'resolved'">{{ statusLabel(t.status) }}</span></td>
                                     </tr>
                                 } @empty {
                                     <tr><td colspan="4">@if (loading()) { <app-skeleton kind="rows" [count]="4" /> } @else { <div class="empty empty-state"><app-icon name="help"></app-icon><div class="cell-strong">No requests yet</div><div class="tiny muted">Anything you raise with your placement cell or the platform appears here, with the reply on it.</div></div> }</td></tr>
@@ -192,6 +212,7 @@ export class SupportComponent implements OnInit {
     readonly tickets = signal<Ticket[]>([]);
     readonly open = signal<Ticket | null>(null);
     readonly canResolve = signal(false);
+    readonly canConfirm = signal(false);
     readonly categories = signal<TicketCategory[]>([]);
     readonly statuses = signal<string[]>(['open', 'in_progress', 'resolved']);
     readonly counts = signal<Record<string, number>>({});
@@ -320,6 +341,7 @@ export class SupportComponent implements OnInit {
             next: (res) => {
                 this.open.set(res.ticket);
                 this.canResolve.set(Boolean(res.canResolve));
+                this.canConfirm.set(Boolean(res.canConfirm));
                 this.mode.set('detail');
                 this.replyText = '';
                 if (syncUrl) void this.router.navigate([], { queryParams: { ticket: id } });
@@ -358,7 +380,32 @@ export class SupportComponent implements OnInit {
     }
 
     statusLabel(status: string): string {
-        return status === 'in_progress' ? 'In progress' : status === 'resolved' ? 'Resolved' : 'Open';
+        if (status === 'in_progress') return 'In progress';
+        if (status === 'awaiting_student') return 'Waiting for student';
+        if (status === 'resolved') return 'Resolved';
+        return 'Open';
+    }
+
+    /** The raiser's yes: the ticket closes for good. */
+    confirmSolved(): void {
+        const t = this.open();
+        if (!t) return;
+        this.busy.set(true);
+        this.api.confirmTicket(t.id).subscribe({
+            next: (res) => { this.busy.set(false); this.open.set(res.ticket); this.notice.set('Confirmed. This request is closed.'); setTimeout(() => this.notice.set(''), 4000); },
+            error: (err) => { this.busy.set(false); this.error.set(errorText(err)); },
+        });
+    }
+
+    /** The raiser's no: it goes back to whoever was answering it. */
+    sendBack(): void {
+        const t = this.open();
+        if (!t) return;
+        this.busy.set(true);
+        this.api.reopenTicket(t.id, this.replyText.trim()).subscribe({
+            next: (res) => { this.busy.set(false); this.open.set(res.ticket); this.replyText = ''; this.notice.set('Sent back. Whoever was answering it has it again.'); setTimeout(() => this.notice.set(''), 4000); },
+            error: (err) => { this.busy.set(false); this.error.set(errorText(err)); },
+        });
     }
 
     roleLabel(role: string): string {
@@ -369,6 +416,8 @@ export class SupportComponent implements OnInit {
         if (action === 'created') return `raised it${note ? ` (${note})` : ''}`;
         if (action === 'replied') return 'replied';
         if (action === 'status') return `changed the status: ${note}`;
+        if (action === 'confirmed') return 'confirmed it is solved';
+        if (action === 'reopened') return 'sent it back as not solved';
         return action;
     }
 

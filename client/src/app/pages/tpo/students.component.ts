@@ -205,7 +205,7 @@ import { AssetCacheService } from '../../core/asset-cache.service';
                         <h2>{{ a.name }}</h2>
                         <div class="card-title-note">{{ a.rollNo }} · {{ a.email }}</div>
                     </div>
-                    <button type="button" class="btn ghost sm" (click)="actionsFor.set(null)"><app-icon name="close"></app-icon></button>
+                    <button type="button" class="btn ghost sm x-close" (click)="actionsFor.set(null)" aria-label="Close" title="Close"><app-icon name="close"></app-icon></button>
                 </div>
                 <div class="card-body row-sheet-actions">
                     <button type="button" class="btn ghost" (click)="actionsFor.set(null); toggleProfile(a)">
@@ -230,7 +230,7 @@ import { AssetCacheService } from '../../core/asset-cache.service';
                         <h2>{{ e.email ? 'Change email' : 'Add email' }}</h2>
                         <div class="card-title-note">{{ e.name }} · {{ e.rollNo }}</div>
                     </div>
-                    <button type="button" class="btn ghost sm" (click)="closeEmail()"><app-icon name="close"></app-icon></button>
+                    <button type="button" class="btn ghost sm x-close" (click)="closeEmail()" aria-label="Close" title="Close"><app-icon name="close"></app-icon></button>
                 </div>
                 <div class="card-body">
                     <p class="tiny muted" style="margin-bottom: 12px">
@@ -258,7 +258,7 @@ import { AssetCacheService } from '../../core/asset-cache.service';
                         <h2>Temporary password</h2>
                         <div class="card-title-note">{{ tempFor()?.name }} · {{ tempFor()?.email }}</div>
                     </div>
-                    <button type="button" class="btn ghost sm" (click)="closeTemp()"><app-icon name="close"></app-icon></button>
+                    <button type="button" class="btn ghost sm x-close" (click)="closeTemp()" aria-label="Close" title="Close"><app-icon name="close"></app-icon></button>
                 </div>
                 <div class="card-body">
                     @if (tempError()) { <div class="notice bad" style="margin-bottom: 12px">{{ tempError() }}</div> }

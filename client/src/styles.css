@@ -85,14 +85,14 @@ button { font-family: inherit; }
   padding: 26px 28px 16px;
   border: 1px solid color-mix(in srgb, var(--cpp-line) 80%, transparent);
   border-radius: 22px;
-  background: color-mix(in srgb, var(--cpp-surface) 74%, transparent);
-  backdrop-filter: blur(22px) saturate(160%);
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  /* Kevin, Jan 2, 2027: the card is solid white, not glass. Behind the orange wash the
+     translucent panel read cream, so it is now the surface colour at full opacity. */
+  background: var(--cpp-surface);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 20px 48px -36px rgba(24, 43, 79, .55);
   color: var(--cpp-ink-2);
 }
 [data-theme="dark"] .site-footer {
-  background: color-mix(in srgb, var(--cpp-surface) 78%, transparent);
+  background: var(--cpp-surface);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 20px 48px -36px rgba(0, 0, 0, .75);
 }
 .site-footer-main {
@@ -3282,14 +3282,21 @@ body:has(.auth-landing-top)::-webkit-scrollbar,
    Reference Kevin sent on Jan 1, 2027: frosted panels floating over a soft
    colour wash, with a small lift on hover. Scoped with :has() so only the page
    that carries the placement header picks it up. */
-body:has(.app-shell) .app-shell {
+/* The colour wash belongs to the whole frame, not to the content column: it has to
+   run behind the footer and reach the bottom edge of the page. The last stop keeps
+   the very bottom orange across the full width, so no grey or white strip is left
+   under the footer on any page length. */
+body:has(.app-shell) .site-frame {
   background:
     radial-gradient(1250px 950px at 6% 0%, rgba(84, 116, 241, .58), transparent 62%),
     radial-gradient(1050px 820px at 98% 4%, rgba(0, 190, 165, .46), transparent 62%),
     radial-gradient(1150px 900px at 74% 52%, rgba(140, 116, 255, .34), transparent 66%),
-    radial-gradient(1250px 950px at 26% 98%, rgba(255, 166, 78, .42), transparent 66%),
+    radial-gradient(1250px 950px at 26% 92%, rgba(255, 166, 78, .42), transparent 66%),
+    linear-gradient(to bottom, rgba(255, 166, 78, 0) calc(100% - 380px), rgba(255, 166, 78, .34) 100%),
     var(--cpp-canvas);
 }
+/* The content column itself paints nothing now: one wash, one surface. */
+body:has(.app-shell) .app-shell { background: transparent; }
 body:has(.dept-band) .dept-band,
 body:has(.dept-band) .stat-lg,
 body:has(.dept-band) .card {
@@ -3314,13 +3321,15 @@ body:has(.dept-band) .card:hover {
   border-color: rgba(255, 255, 255, .10);
   box-shadow: 0 22px 50px -28px rgba(0, 0, 0, .78), inset 0 1px 0 rgba(255, 255, 255, .07);
 }
-[data-theme="dark"] body:has(.app-shell) .app-shell {
+[data-theme="dark"] body:has(.app-shell) .site-frame {
   background:
     radial-gradient(820px 480px at 6% -10%, rgba(72, 104, 226, .30), transparent 64%),
     radial-gradient(720px 420px at 94% -2%, rgba(0, 176, 155, .20), transparent 62%),
-    radial-gradient(780px 520px at 58% 108%, rgba(226, 138, 60, .16), transparent 64%),
+    radial-gradient(780px 520px at 58% 100%, rgba(226, 138, 60, .18), transparent 64%),
+    linear-gradient(to bottom, rgba(226, 138, 60, 0) calc(100% - 380px), rgba(226, 138, 60, .18) 100%),
     var(--cpp-canvas);
 }
+[data-theme="dark"] body:has(.app-shell) .app-shell { background: transparent; }
 
 /* ------------------------------------------- drive cards: floating tilt hover
    Kevin's second reference (Jan 1, 2027): a card that tilts with the pointer and
@@ -4537,9 +4546,16 @@ a.mob-head { text-decoration: none; color: inherit; -webkit-tap-highlight-color:
 .table--attention { width: max-content; min-width: 100%; }
 
 /* Between 860 and 1400 the three row actions live behind the row menu, so the table
-   keeps its full labels and nothing is cut at the card edge. */
+   keeps its full labels and nothing is cut at the card edge. It also keeps a floor
+   width: below it the card scrolls sideways rather than squeezing the columns into
+   each other (Kevin's screen, 1000px: the skill chip sat on top of the readiness bar). */
 @media (min-width: 861px) and (max-width: 1400px) {
-  .table--students { min-width: 0; }
+  .table--students { min-width: 920px; }
+  .table--students td:nth-child(6) .inline--readiness { flex-wrap: nowrap; }
+  .table--students td:nth-child(6) .meter { min-width: 44px; }
+  /* the skill chips keep wrapping inside their own cell: forcing one line pushed them
+     over the readiness bar at 1320 (Ishita Patel's row) */
+  .table--students td:nth-child(5) .inline { flex-wrap: wrap; row-gap: 4px; }
   .table--students col:nth-child(8) { width: 82px !important; }
   .table--students .row-actions { display: none; }
   .table--students .row-more { display: inline-flex; }
@@ -4586,9 +4602,30 @@ a.mob-head { text-decoration: none; color: inherit; -webkit-tap-highlight-color:
 .rule-line { height: 1px; background: var(--cpp-line); margin: 16px 0 10px; }
 
 /* Footer lines up with the content column, so its logo and first column sit
-   exactly under the page heading instead of against the viewport edge. */
+   exactly under the page heading instead of against the viewport edge.
+   Kevin, Jan 2, 2027: the footer must not leave an empty band on its left, and its
+   two side corners are rounded again like his reference. On a signed-in page the
+   panel now spans the whole width - 16px in from each edge, corners at 22px - while
+   its content keeps the same column, so the logo stays under the page heading and
+   the orange behind it still reaches the bottom. */
 @media (min-width: 861px) {
-  body:has(.layout) .site-footer { margin-left: 270px; }
+  body:has(.layout) .site-footer,
+  body:has(.app-shell) .site-footer {
+    margin-left: 16px;
+    margin-right: 16px;
+    border-radius: 22px;
+    /* the card now starts 16px in, so the padding carries 16px less to keep the
+       logo and the first column on the page's content line */
+    padding-left: calc(270px + 28px - 16px);
+    padding-right: 28px;
+  }
+  /* Kevin, Jan 2, 2027: the footer's own block - logo, name, description - sits on the
+     card's left padding instead of the page content line, so the card's left side is not
+     empty. Only this block moves; the two link columns keep their tracks and position. */
+  .site-footer-main > .site-footer-about { margin-left: -254px; }
+  /* The copyright line starts under the logo, so the card's lower left is not empty
+     either. Its right edge and the payments note stay exactly where they were. */
+  .site-footer > .site-footer-bottom { margin-left: -254px; }
 }
 
 /* An empty table cell reads as a designed state, not as a blank hole. */
@@ -4615,3 +4652,35 @@ a.mob-head { text-decoration: none; color: inherit; -webkit-tap-highlight-color:
 
 /* The phone card carries the same single status chip as the row. */
 .s-card-top .chip { flex: 0 0 auto; }
+
+/* The fixed bottom tab bar (<=899px) floats over the end of the page, so the footer
+   keeps clear of it: the card stops above the bar instead of running underneath,
+   and the wash behind it still fills to the bottom edge. */
+@media (max-width: 899px) {
+  body:has(.layout) .site-footer,
+  body:has(.app-shell) .site-footer {
+    margin-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* A panel's close control belongs in the panel's own top-right corner: pinned there, so a
+   long heading or a wrapped header never leaves it floating in the middle of the card. */
+.card-head:has(> .x-close),
+.stage-modal-head:has(> .x-close) { position: relative; }
+.card-head:has(> .x-close) { padding-right: 58px; }
+.stage-modal-head:has(> .x-close) { padding-right: 104px; }
+.card-head > .x-close,
+.stage-modal-head > .x-close { position: absolute; top: 14px; right: 14px; margin: 0; }
+
+/* Below ~1300px the students table is wider than its card and scrolls sideways, so the
+   card carries the same chevron hint the phone layout uses: the cut column reads as
+   "more to the right" instead of looking broken. */
+@media (min-width: 861px) and (max-width: 1310px) {
+  .card:has(.students-table-wrap) { position: relative; }
+  .card:has(.students-table-wrap)::after {
+    content: "\203A"; position: absolute; right: 1px; top: 48px;
+    display: grid; place-items: center; width: 18px; height: 30px;
+    background: linear-gradient(to right, transparent, var(--cpp-surface) 60%);
+    color: var(--cpp-ink-3); font-size: 22px; line-height: 1; pointer-events: none;
+  }
+}

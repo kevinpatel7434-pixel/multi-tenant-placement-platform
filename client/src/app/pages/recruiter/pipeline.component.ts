@@ -171,7 +171,7 @@ const COLUMNS = [
                             <h2>{{ row.student?.name }}</h2>
                             <div class="sub">{{ row.drive?.roleTitle }} · {{ row.drive?.ctc }} LPA · {{ row.stageLabel }}</div>
                         </div>
-                        <button type="button" class="btn ghost sm" (click)="record.set(null)"><app-icon name="close"></app-icon>Close</button>
+                        <button type="button" class="btn ghost sm x-close" (click)="record.set(null)"><app-icon name="close"></app-icon>Close</button>
                     </div>
                     <div class="stage-detail" style="border-top: 1px solid var(--cpp-line)">
                         <app-candidate-record [app]="row" />

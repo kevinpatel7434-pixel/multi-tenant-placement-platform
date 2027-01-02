@@ -281,7 +281,7 @@ const QUICK_FALLBACK_TINT = '#3b53c9';
                                 <h2>{{ stageTitle() }}</h2>
                                 <div class="sub">{{ stageRows().length }} candidate(s) in this stage</div>
                             </div>
-                            <button type="button" class="btn ghost sm" (click)="closeStage()"><app-icon name="close"></app-icon>Close</button>
+                            <button type="button" class="btn ghost sm x-close" (click)="closeStage()"><app-icon name="close"></app-icon>Close</button>
                         </div>
                         <div class="stage-modal-body">
                             <div class="stage-list">

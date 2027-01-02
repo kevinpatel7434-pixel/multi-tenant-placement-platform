@@ -102,7 +102,7 @@ import { MotivationComponent } from '../../core/motivation.component';
                         <h2>Move {{ mv.studentName }}'s session</h2>
                         <div class="card-title-note">The student is told, and every move is counted by the platform. Three in thirty days flags the account.</div>
                     </div>
-                    <button type="button" class="btn ghost sm" (click)="cancelMove()"><app-icon name="close"></app-icon></button>
+                    <button type="button" class="btn ghost sm x-close" (click)="cancelMove()" aria-label="Close" title="Close"><app-icon name="close"></app-icon></button>
                 </div>
                 <div class="card-body">
                     <div class="row">
@@ -131,7 +131,7 @@ import { MotivationComponent } from '../../core/motivation.component';
                             <h2>{{ st.name }}</h2>
                             <div class="sub">{{ st.college }} · {{ st.rollNo }} · {{ st.branch }}</div>
                         </div>
-                        <button type="button" class="btn ghost sm" (click)="closeStudent()"><app-icon name="close"></app-icon>Close</button>
+                        <button type="button" class="btn ghost sm x-close" (click)="closeStudent()"><app-icon name="close"></app-icon>Close</button>
                     </div>
                     <div class="card-body">
                         <div class="grid g4" style="margin-bottom: 14px">

@@ -165,7 +165,10 @@ export interface Ticket {
     actionTaken?: { action: string; at: string; label: string; by: string } | null;
     subject: string; detail: string;
     aboutType: string; aboutId: string | null; aboutLabel: string;
-    status: 'open' | 'in_progress' | 'resolved';
+    status: 'open' | 'in_progress' | 'awaiting_student' | 'resolved';
+    statusLabel?: string;
+    closedByName?: string | null;
+    closedAt?: string | null;
     messages: TicketMessage[]; events: TicketEvent[];
     createdAt: string; updatedAt: string; resolvedAt: string | null; resolvedBy: string | null;
 }
@@ -366,7 +369,7 @@ export class ApiService {
         const qs = q.toString();
         return this.get('/tickets' + (qs ? '?' + qs : ''));
     }
-    ticket(id: string): Observable<{ ticket: Ticket; canReply: boolean; canResolve: boolean }> {
+    ticket(id: string): Observable<{ ticket: Ticket; canReply: boolean; canResolve: boolean; canConfirm?: boolean }> {
         return this.get(`/tickets/${id}`);
     }
     createTicket(body: { category: string; subject: string; detail: string; aboutType?: string; aboutId?: string }):
@@ -378,6 +381,14 @@ export class ApiService {
     }
     setTicketStatus(id: string, status: string): Observable<{ ticket: Ticket }> {
         return this.patch(`/tickets/${id}/status`, { status });
+    }
+    /** The raiser confirms the fix: the ticket closes for good. */
+    confirmTicket(id: string): Observable<{ ticket: Ticket }> {
+        return this.post(`/tickets/${id}/confirm`, {});
+    }
+    /** The raiser says it is not solved: the ticket goes back to the staff. */
+    reopenTicket(id: string, reason = ''): Observable<{ ticket: Ticket }> {
+        return this.post(`/tickets/${id}/reopen`, { reason });
     }
 
     // a mentor's view of the student coming to a session, and the student's rating of it

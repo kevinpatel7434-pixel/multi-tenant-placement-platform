@@ -1171,3 +1171,60 @@ When a student cannot sign in, the placement cell can hand them a password that 
   the temporary password stops working.
 - **Audit:** `student.temp_password`, `auth.temp_password_used` and `auth.password_set` rows record who
   generated it, for which account, when, and whether it was used.
+
+## 24. Support and complaints: one thread, and the student has the last word
+
+Every role has a Support page. Raising a request creates a ticket with a conversation on it, and
+the conversation is the ticket: the first message is the description, every answer after it is a
+message in the same thread, in time order, saved on the ticket row so a reload shows the same
+thread.
+
+**Where a ticket goes** is decided by its category, not by who raised it:
+
+| Category group | Worked by |
+| --- | --- |
+| account, roll number, email, eligibility, college data, fees | that college's placement cell **and** the platform |
+| a complaint about a recruiter, a mentor, a college, a payment, a technical problem | the platform only |
+
+The person a complaint is about never sees it: the ticket answers `404` to them exactly as if it
+did not exist. A college placement officer sees only its own college's college-requests.
+
+**Who may raise one.** Students, recruiters, mentors and placement officers. The platform
+administrator does not raise support requests - it answers them - so the "New request" button is not
+shown on the admin's Support page.
+
+**The lifecycle.** A ticket is never closed by staff alone:
+
+```
+open ──staff replies──▶ in_progress ──staff closes──▶ awaiting_student
+  ▲                                                        │
+  └──────── student says "still not solved" ───────────────┘
+                                                           │
+                                    student confirms ──────▶ resolved (final)
+```
+
+- **Close** on the staff side (the "Close and ask <name> to confirm" button) moves the ticket to
+  `awaiting_student` and asks the person who raised it. It does not close it.
+- The raiser sees the thread with a prompt: **Yes, it is solved** (`POST /tickets/:id/confirm`) or
+  **No, still a problem** (`POST /tickets/:id/reopen`). Whatever they type is added to the thread.
+- Confirming makes it `resolved` for good. Sending it back returns it to `open`, in front of whoever
+  was answering it.
+- A reply from the raiser while a close is waiting also sends it back: it is not fixed.
+
+**Telling people.** Every step writes a bell notification to the other side and emails it through the
+same mailer as everything else, under the **Account and college updates** switch: a new request, a
+reply, a close asking for confirmation, a confirmation, and a send-back. Turning that switch off
+stops the email and leaves the bell working.
+
+**API**
+
+| Method | Path | Who | What |
+| --- | --- | --- | --- |
+| GET | `/api/v1/tickets` | any signed-in user | the tickets that person may see, with counts |
+| POST | `/api/v1/tickets` | any signed-in user except the platform admin | raise one |
+| GET | `/api/v1/tickets/:id` | anyone who may see it | the thread, and what this viewer may do |
+| POST | `/api/v1/tickets/:id/reply` | anyone who may see it | add a message |
+| PATCH | `/api/v1/tickets/:id/status` | placement cell / platform | `open`, `in_progress`, or close (becomes `awaiting_student`) |
+| POST | `/api/v1/tickets/:id/confirm` | the raiser | it is solved: `resolved` |
+| POST | `/api/v1/tickets/:id/reopen` | the raiser | not solved: back to `open` |
+
