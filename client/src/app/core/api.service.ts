@@ -73,6 +73,7 @@ export interface PublicJob {
 export interface PublicMentorSlot { id: string; startsAt: string; minutes: number }
 export interface PublicMentor {
     id: string; name: string; expertise: string[]; ratePerSession: number; bio: string; slots: PublicMentorSlot[];
+    photoUrl?: string | null;
 }
 
 export interface MentorSlot { id: string; startsAt: string; minutes: number; booked?: boolean }
@@ -81,6 +82,7 @@ export interface MentorCard {
     id: string; userId: string; name: string; email: string; expertise: string[]; bio: string;
     ratePerSession: number; payoutBalance: number; slots: MentorSlot[];
     rating?: number; ratingsCount?: number; sessions?: number;
+    photoUrl?: string | null;
 }
 
 export interface BookingRating { stars: number; comment: string; at: string }
@@ -145,6 +147,7 @@ export interface RecruiterLink {
 
 export interface CgpaQueueRow {
     id: string; name: string; rollNo: string; branch: string; gradYear: number;
+    photoUrl?: string | null;
     cgpa: number; backlogs: number; cgpaStatus: string; submittedAt: string | null; note: string | null;
     marksheet: { filename: string; bytes: number; uploadedAt: string; url: string } | null;
 }
@@ -303,6 +306,15 @@ export class ApiService {
     }
     deleteCollegeLogo(): Observable<{ tenant: Tenant }> {
         return this.http.delete<{ tenant: Tenant }>(this.base + '/colleges/me/logo');
+    }
+    /** A profile photo goes up the same way a logo does: raw image bytes, type in the header. */
+    uploadPhoto(file: File): Observable<{ user: User }> {
+        return this.http.post<{ user: User }>(this.base + '/me/photo', file, {
+            headers: { 'Content-Type': file.type || 'image/jpeg', 'X-Filename': file.name },
+        });
+    }
+    deletePhoto(): Observable<{ user: User }> {
+        return this.http.delete<{ user: User }>(this.base + '/me/photo');
     }
     // The health payload carries modes only; no address, host or cloud name is served.
     health(): Observable<{ ok: boolean; resumes: { mode: string } }> {

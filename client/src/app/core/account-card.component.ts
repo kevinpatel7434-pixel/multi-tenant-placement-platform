@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { ApiService, errorText } from './api.service';
 import { AuthService } from './auth.service';
 import { ROLE_LABELS } from './models';
+import { PhotoUploadComponent } from './photo-upload.component';
 
 /**
  * The account section every role's profile page carries: the name on the account,
@@ -11,7 +12,7 @@ import { ROLE_LABELS } from './models';
  */
 @Component({
     selector: 'app-account-card',
-    imports: [FormsModule],
+    imports: [FormsModule, PhotoUploadComponent],
     template: `
         <div class="card account-form">
             <div class="card-head">
@@ -21,6 +22,9 @@ import { ROLE_LABELS } from './models';
                 </div>
             </div>
             <div class="card-body">
+                <app-photo-upload [name]="auth.user()?.name || ''" [photoUrl]="auth.user()?.photoUrl || null" />
+                <div class="account-divider"></div>
+
                 @if (nameError()) { <div class="notice bad" style="margin-bottom: 12px">{{ nameError() }}</div> }
                 @if (nameMessage()) { <div class="notice ok" style="margin-bottom: 12px">{{ nameMessage() }}</div> }
 

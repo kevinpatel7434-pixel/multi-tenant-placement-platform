@@ -98,6 +98,16 @@ export class AuthService {
         return homeFor(this.role());
     }
 
+    /**
+     * Updates the signed-in user in place, so a new photo reaches the header avatar
+     * without a reload or a second /auth/me round trip.
+     */
+    patchUser(user: User | null | undefined): void {
+        if (!user) return;
+        const current = this.userSignal();
+        this.userSignal.set({ ...(current || user), ...user } as User);
+    }
+
     private apply(session: Session): void {
         try { localStorage.setItem(TOKEN_KEY, session.token); } catch { /* ignore */ }
         this.tokenSignal.set(session.token);

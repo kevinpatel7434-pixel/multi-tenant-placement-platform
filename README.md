@@ -239,6 +239,62 @@ to the audit log as `college.logo.uploaded`, `college.logo.replaced` and `colleg
 **Not built: finding a college by its logo.** There is no reverse-image search, no logo matching and
 no "upload this logo and we will tell you which college it is". The logo is display only.
 
+### Profile photos: one face per person, initials as the fallback
+
+Every role has a photo. A student, TPO, recruiter, mentor or platform admin opens their profile page
+and uses the **Profile photo** control: pick an image, see it in the avatar, save, replace or remove.
+The browser centre-crops the picture to a square and re-encodes it at 512x512 JPEG before sending, so
+a wide or tall photo is cut rather than stretched and the stored file stays small.
+
+| Mode | When | Where it is stored | What the browser loads |
+|---|---|---|---|
+| Cloudinary | the three resume keys are set | `<cloud>/<tenantId>/photos/<uuid>`, public image asset | `/api/v1/photos/<userId>` (bytes streamed by the server) |
+| Local disk | keys are empty (the default) | `server/uploads/<tenantId>/photos/<uuid>.<ext>` | `/api/v1/photos/<userId>` |
+| Seeded | the three demo students and one mentor | `server/seed-assets/photos/` (files in the repo) | `/api/v1/photos/<userId>` from the repo file |
+
+Accepted types are PNG, JPEG and WebP up to 1 MB, checked by magic number on the server as well as by
+`Content-Type`. `GET /api/v1/photos/:userId` needs no session, for the same reason the logo route does
+not: an `<img>` cannot send a bearer token, and a face is drawn to other people by design. The response
+never names the store, and a Cloudinary copy is read server-side and streamed rather than redirected to,
+so no cloud name reaches the client. The API returns only `photoUrl` (its own path plus a cache-busting
+stamp), never the provider, public id or folder. Uploads, replacements and deletes are written to the
+audit log as `user.photo.uploaded`, `user.photo.replaced` and `user.photo.deleted`.
+
+Where a photo is drawn: the header avatar (desktop chip and the phone greeting), the pipeline candidate
+cards and stage drawer, the TPO student list, the marksheet verification queue, recruiter applicants,
+the mentor cards on the student and public pages, and the placement-cell block on the TPO dashboard.
+`app-avatar` is the single component behind all of them: photo when there is one, initials when there is
+not, and initials again if the image fails to load, always in the same sized box.
+
+**Not built: photo approval.** A photo is shown as soon as its owner saves it; there is no TPO review
+queue for profile pictures, and no cropping or zoom control beyond the automatic centre crop.
+
+### Files cached on the device (24 hours)
+
+The college logo, profile photos and resume PDFs are cached in the browser's **IndexedDB** on the
+user's own device, not kept in the project folder or a static folder. `client/src/app/core/asset-cache.service.ts`
+owns the store (`cpp-assets`), `app-avatar` and `CachedImageDirective` read through it, and the resume
+button on the profile, student list and applicant list opens the cached PDF when it has one.
+
+| Rule | How it works |
+| --- | --- |
+| Sign out and come straight back | The cache is not cleared on sign out, so the same device opens instantly. |
+| Not opened for 24 hours | Every entry carries `cachedAt`; on app start anything older than 24 hours is deleted and fetched again. |
+| Back after 24-25 hours | The 24-hour sweep runs first, the entries are gone, and the files come from the server. |
+| A newer photo or logo exists | The key includes the version stamp from `photoUrl`/`logoUrl`. Entries with an older stamp are deleted before anything is read, and nothing is drawn from the remote path while the fresh copy loads, so the old picture never flashes. |
+| Photo uploaded or removed, resume saved or deleted | Write-through: the cache is updated or cleared in the same action. |
+| Corrupt or missing bytes | The entry is dropped and refetched; the avatar shows initials, never a broken image. |
+| Offline, or the endpoint answers 500 | Initials and placeholders hold the space, the page still renders, and the next open retries. |
+| IndexedDB unavailable (private mode, quota, blocked) | Every read goes to the network; the cache is simply skipped. |
+
+Entries are keyed by the signed-in user (`<userId>|<kind>|<owner>@<stamp>`), so two accounts on one
+device never read each other's files.
+
+**Caveat, by design:** a cached resume PDF is readable by anyone who can use that browser profile, so
+on a shared computer the next person could open it from the cache. That is the behaviour asked for
+(sign-out must not clear the cache); the mitigation is the per-user key plus the 24-hour expiry, not a
+lock screen. Do not cache resumes on a shared machine if that matters more than the speed.
+
 ## 5. Pointing it at a real MongoDB or Atlas
 
 Create `server/.env` (copy `server/.env.example`; on Windows use `copy server\.env.example server\.env`)
@@ -254,6 +310,12 @@ APP_URL=https://your-project.vercel.app
 `MONGO_EMBEDDED=false` is worth setting in production: without it, a typo in the URI silently starts
 the embedded database instead of failing. The app logs which mode it used on every start, and
 `GET /api/health` reports it too.
+
+**Resume builder: education is a list.** The builder's education section takes as many entries as the
+student needs, each with degree, field, institute, start year, end year or "still pursuing", and
+grade/CGPA. Entries can be added, removed and reordered, the first row is prefilled from the student's
+record, and the preview and the generated PDF print every entry in that order. A master's, a second
+bachelor's or a PhD is another row rather than a replacement.
 
 ## 6. Pages
 
@@ -762,15 +824,16 @@ without doing anything under `prefers-reduced-motion: reduce`.
 
 ## 15. Uploads: where the files live, and how long they stay
 
-A resume, a marksheet and a college logo are the only things the app stores as files. All three go
-through `server/src/storage.js` and land in **`server/.uploads/`**, which `.gitignore` covers, so an
-uploaded file can never be committed to the repository. Older builds wrote to `server/uploads/`; on
+A resume, a marksheet, a college logo and a profile photo are the only things the app stores as files.
+All four go through `server/src/storage.js` and land in **`server/.uploads/`**, which `.gitignore`
+covers, so an uploaded file can never be committed to the repository. Older builds wrote to `server/uploads/`; on
 startup anything left there is moved into the new folder, so a demo resume uploaded earlier still opens.
 
 ```
 server/.uploads/<collegeId>/resumes/<uuid>.pdf
 server/.uploads/<collegeId>/marksheets/<uuid>.pdf
 server/.uploads/<collegeId>/logos/<uuid>.png
+server/.uploads/<collegeId>/photos/<uuid>.<ext>
 ```
 
 **They are kept until the student or college replaces or deletes them.** Deleting old uploads is opt-in:

@@ -12,7 +12,7 @@ import {
   DRIVE_CATEGORIES, aptitudeIsCompulsory, driveNeedsAptitude,
   issueAssessment, gradeAssessment, assessmentSettings, STAGES, STAGE_LABELS, NEXT_STAGES,
 } from './engines.js';
-import { putResume, putMarksheet, removeResume, signedResumeUrl, resumeDownloadUrl, cachedResumePath, localResumePath, looksLikePdf, resumeStorageInfo, putLogo, removeLogo, localLogoPath, seedLogoPath, logoHref, logoStorageInfo, looksLikeLogo, LOGO_LIMIT } from './storage.js';
+import { putResume, putMarksheet, removeResume, signedResumeUrl, resumeDownloadUrl, cachedResumePath, localResumePath, looksLikePdf, resumeStorageInfo, putLogo, removeLogo, localLogoPath, seedLogoPath, logoHref, logoStorageInfo, looksLikeLogo, LOGO_LIMIT, putPhoto, removePhoto, photoHref, photoBytes, looksLikePhoto, PHOTO_LIMIT } from './storage.js';
 import {
   COMMISSION_PCT, GRACE_MINUTES, CANCEL_WINDOW_MINUTES, bookingCard, cancelBooking, createBooking,
   joinBooking, mentorCard, settleDue, split,
@@ -119,7 +119,9 @@ const publicTenant = (t) => ({
   id: t.id, name: t.name, domain: t.domain, status: t.status, city: t.city || '',
   branding: { ...t.settings.branding, logoUrl: logoHref(t) },
 });
-const publicUser = (u) => ({ id: u.id, role: u.role, email: u.email, name: u.name, tenantId: u.tenantId, companyId: u.companyId || null });
+// photoUrl is this API's own path for the bytes; the stored asset (provider, public
+// id, any provider URL) never leaves the server.
+const publicUser = (u) => ({ id: u.id, role: u.role, email: u.email, name: u.name, tenantId: u.tenantId, companyId: u.companyId || null, photoUrl: photoHref(u) });
 const planOf = (tenantId) => {
   const sub = db.subscriptions.find((s) => s.tenantId === tenantId && ['active', 'trial'].includes(s.status)) || db.subscriptions.find((s) => s.tenantId === tenantId);
   return sub ? { ...sub, plan: findPlan(sub.planId) } : null;
@@ -130,7 +132,7 @@ function studentCard(student) {
   const skills = db.studentSkills.filter((s) => s.studentId === student.id);
   const apps = db.applications.filter((a) => a.studentId === student.id);
   return {
-    ...student, name: user?.name || '', email: user?.email || '',
+    ...student, name: user?.name || '', email: user?.email || '', photoUrl: photoHref(user),
     skills: skills.map((s) => ({ ...s, skillName: findSkill(s.skillId)?.name || '' })),
     readiness: readiness(student, skills),
     applications: apps.length,
@@ -208,7 +210,7 @@ function applicationCard(app) {
     company: company ? { id: company.id, name: company.name, industry: company.industry } : null,
     student: student ? {
       id: student.id, name: user?.name || '', rollNo: student.rollNo, branch: student.branch,
-      cgpa: student.cgpa, email: user?.email || '',
+      cgpa: student.cgpa, email: user?.email || '', photoUrl: photoHref(user),
       // The general aptitude score from the test, when the student has taken it.
       generalAptitude: student.generalAptitude?.score ?? null,
       // A recruiter sees the resume only through the guarded route, and only for a
@@ -951,6 +953,9 @@ const linkCard = (link) => {
 const publicMentorCard = (mentor) => ({
   id: mentor.id,
   name: mentor.name,
+  // A face is public here for the same reason a name is: a student picks a mentor by
+  // who they are. The href is this API's path, never the stored asset.
+  photoUrl: photoHref(findUser(mentor.userId)),
   expertise: mentor.expertise || [],
   ratePerSession: mentor.ratePerSession,
   rating: mentor.rating ?? null,
@@ -1798,6 +1803,68 @@ api.get('/logos/:tenantId', (req, res) => {
   res.sendFile(file);
 });
 
+// ---------------------------------------------------------------- profile photos
+// Every role has a face. One upload path for all of them: the same storage module
+// that takes resumes and college logos, the same image types, the same 1 MB limit.
+// The browser centre-crops to a square before sending, so a photo is never stretched
+// by a container and never distorts.
+api.post('/me/photo', authenticate,
+  express.raw({ type: ['image/png', 'image/jpeg', 'image/webp'], limit: PHOTO_LIMIT + 1024 }), async (req, res, next) => {
+    try {
+      const mime = String(req.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      const buffer = Buffer.isBuffer(req.body) ? req.body : null;
+      if (!buffer || buffer.length === 0) return res.status(422).json({ error: 'Send the image as the request body with Content-Type: image/png, image/jpeg or image/webp' });
+      if (!['image/png', 'image/jpeg', 'image/webp'].includes(mime)) return res.status(415).json({ error: 'A profile photo must be a PNG, JPEG or WebP image' });
+      if (buffer.length > PHOTO_LIMIT) return res.status(413).json({ error: 'Profile photo must be 1 MB or smaller' });
+      if (!looksLikePhoto(buffer, mime)) return res.status(415).json({ error: 'That file is not the image type it claims to be' });
+      const original = String(req.get('x-filename') || 'photo').slice(0, 120);
+
+      const previous = req.user.photo || null;
+      const asset = await putPhoto(buffer, { tenantId: req.tenantId, filename: original, mime });
+      req.user.photo = { ...asset, uploadedAt: new Date().toISOString() };
+      await removePhoto(previous);
+      audit({
+        tenantId: req.tenantId, actorUserId: req.user.id,
+        action: previous ? 'user.photo.replaced' : 'user.photo.uploaded', entityType: 'user', entityId: req.user.id,
+        metadata: { bytes: asset.bytes, mime: asset.mime, filename: asset.filename },
+      });
+      res.status(previous ? 200 : 201).json({ user: publicUser(req.user) });
+    } catch (err) { next(err); }
+  });
+
+api.delete('/me/photo', authenticate, async (req, res, next) => {
+  try {
+    const asset = req.user.photo;
+    if (!asset) return res.status(404).json({ error: 'You have no profile photo yet' });
+    delete req.user.photo;
+    await removePhoto(asset);
+    audit({
+      tenantId: req.tenantId, actorUserId: req.user.id, action: 'user.photo.deleted',
+      entityType: 'user', entityId: req.user.id, metadata: { filename: asset.filename },
+    });
+    res.json({ user: publicUser(req.user) });
+  } catch (err) { next(err); }
+});
+
+/**
+ * The bytes, for any signed-in surface that draws a face. Deliberately public like
+ * the college logo route: an <img> cannot send a bearer token, and a photo is drawn
+ * to other people by design. What it never does is name the store: a Cloudinary copy
+ * is read here and streamed, not redirected to.
+ */
+api.get('/photos/:userId', async (req, res, next) => {
+  try {
+    const user = findUser(req.params.userId);
+    const asset = user?.photo;
+    if (!asset) return res.status(404).json({ error: 'No photo for that person' });
+    const bytes = await photoBytes(asset);
+    if (!bytes) return res.status(404).json({ error: 'The photo file is no longer available. Upload it again.', code: 'photo_file_missing' });
+    res.setHeader('Content-Type', bytes.mime || 'image/png');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.send(bytes.buffer);
+  } catch (err) { next(err); }
+});
+
 api.get('/students', authenticate, requireRole('tpo'), (req, res) => {
   const rows = db.students.filter((s) => s.tenantId === req.tenantId).map(studentCard);
   res.json({ students: rows });
@@ -1972,11 +2039,15 @@ api.post('/students/skills', authenticate, requireRole('student'), requireActive
 api.get('/tpo/skills/pending', authenticate, requireRole('tpo'), (req, res) => {
   const rows = db.studentSkills.filter((s) => s.tenantId === req.tenantId && s.badgeStatus === 'pending').map((s) => {
     const student = findStudent(s.studentId);
-    return { ...s, skillName: findSkill(s.skillId)?.name, studentName: student ? findUser(student.userId)?.name : '', rollNo: student?.rollNo, branch: student?.branch };
+    const studentUser = student ? findUser(student.userId) : null;
+    return { ...s, skillName: findSkill(s.skillId)?.name, studentName: studentUser?.name || '', photoUrl: photoHref(studentUser), rollNo: student?.rollNo, branch: student?.branch };
   });
   const recent = db.studentSkills.filter((s) => s.tenantId === req.tenantId && ['verified', 'rejected'].includes(s.badgeStatus))
     .sort((a, b) => String(b.verifiedAt).localeCompare(String(a.verifiedAt))).slice(0, 8)
-    .map((s) => ({ ...s, skillName: findSkill(s.skillId)?.name, studentName: findStudent(s.studentId) ? findUser(findStudent(s.studentId).userId)?.name : '' }));
+    .map((s) => {
+      const studentUser = findStudent(s.studentId) ? findUser(findStudent(s.studentId).userId) : null;
+      return { ...s, skillName: findSkill(s.skillId)?.name, studentName: studentUser?.name || '', photoUrl: photoHref(studentUser) };
+    });
   res.json({ pending: rows, recent });
 });
 

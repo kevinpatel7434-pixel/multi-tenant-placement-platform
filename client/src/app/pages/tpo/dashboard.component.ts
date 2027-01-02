@@ -5,12 +5,13 @@ import { ApiService, CollegeAnnouncement, errorText } from '../../core/api.servi
 import { AuthService } from '../../core/auth.service';
 import { Analytics, Application, AuditLog, Tenant } from '../../core/models';
 import { IconComponent } from '../../core/icon.component';
+import { AvatarComponent } from '../../core/avatar.component';
 import { BarChartComponent, BarPoint, DonutComponent } from '../../core/charts';
 import { morphAction } from '../../core/micro';
 
 @Component({
     selector: 'app-tpo-dashboard',
-    imports: [FormsModule, IconComponent, BarChartComponent, DonutComponent, RouterLink],
+    imports: [FormsModule, IconComponent, BarChartComponent, DonutComponent, RouterLink, AvatarComponent],
     template: `
         <div class="dept-band">
             <div class="dept-main">
@@ -33,7 +34,7 @@ import { morphAction } from '../../core/micro';
                 <div class="rail-block">
                     <div class="rail-title">Placement cell</div>
                     <div class="rail-person">
-                        <span class="avatar">{{ (auth.user()?.name || 'P').slice(0, 1) }}</span>
+                        <app-avatar [name]="auth.user()?.name || ''" [photo]="auth.user()?.photoUrl" [size]="34" radius="11px" />
                         <div>
                             <div class="who">{{ auth.user()?.name }}</div>
                             <div class="role">TPO / College Admin</div>

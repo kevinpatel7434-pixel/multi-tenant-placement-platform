@@ -3,6 +3,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiService, PublicMentor, errorText } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { IconComponent } from '../../core/icon.component';
+import { AvatarComponent } from '../../core/avatar.component';
 
 /**
  * One mentor, publicly readable: what the session covers, how long it runs, what
@@ -11,7 +12,7 @@ import { IconComponent } from '../../core/icon.component';
  */
 @Component({
     selector: 'app-public-mentor-detail',
-    imports: [RouterLink, IconComponent],
+    imports: [RouterLink, IconComponent, AvatarComponent],
     template: `
         <header class="pub-top">
             <a class="pub-brand" routerLink="/"><span class="pub-mark">CPP</span><span>Campus Placement Platform</span></a>
@@ -31,7 +32,10 @@ import { IconComponent } from '../../core/icon.component';
 
             @if (mentor(); as m) {
                 <p class="land-eyebrow">Mentor session</p>
-                <h1 style="margin-top: 8px">{{ m.name }}</h1>
+                <div class="inline" style="gap: 14px; align-items: center; margin-top: 8px">
+                    <app-avatar [name]="m.name || ''" [photo]="m.photoUrl" [size]="64" />
+                    <h1 style="margin: 0">{{ m.name }}</h1>
+                </div>
                 <div class="inline" style="gap: 6px; margin: 10px 0 14px; flex-wrap: wrap">
                     @for (topic of m.expertise; track topic) { <span class="chip">{{ topic }}</span> }
                     <span class="chip ok">₹{{ m.ratePerSession }} per session</span>

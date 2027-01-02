@@ -1,4 +1,5 @@
 import { Component, inject } from '@angular/core';
+import { AssetCacheService } from './core/asset-cache.service';
 import { NavigationStart, Router, RouterLink, RouterOutlet } from '@angular/router';
 
 @Component({
@@ -48,8 +49,13 @@ import { NavigationStart, Router, RouterLink, RouterOutlet } from '@angular/rout
 export class AppComponent {
     readonly currentYear = new Date().getFullYear();
     private readonly router = inject(Router);
+    private readonly cache = inject(AssetCacheService);
 
     constructor() {
+        // Opening the app is the moment the 24-hour rule is measured from: anything
+        // cached before that window is gone, so a device that has been away for a day
+        // fetches fresh copies instead of showing what it had.
+        void this.cache.sweep();
         // Which way the page should move: forward for a link, back for the browser's
         // back button. The CSS reads this off the document element.
         this.router.events.subscribe((event) => {

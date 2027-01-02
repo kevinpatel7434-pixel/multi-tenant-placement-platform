@@ -30,7 +30,7 @@ export function createApp({ db, mode, serveClient = true }) {
         res.setHeader('X-Content-Type-Options', 'nosniff');
         res.setHeader('X-Frame-Options', 'SAMEORIGIN');
         res.setHeader('Referrer-Policy', 'no-referrer');
-        res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://res.cloudinary.com; script-src 'self'; connect-src 'self'; worker-src 'self' blob:; child-src 'self' blob:");
+        res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://res.cloudinary.com; script-src 'self'; connect-src 'self'; worker-src 'self' blob:; child-src 'self' blob:");
         next();
     });
 

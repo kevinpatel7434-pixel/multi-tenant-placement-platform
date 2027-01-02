@@ -90,6 +90,8 @@ export interface User {
     name: string;
     tenantId: string | null;
     companyId?: string | null;
+    /** This API's path for the photo bytes; null means the initials stand in. */
+    photoUrl?: string | null;
 }
 
 export interface Session {
@@ -107,6 +109,8 @@ export interface Skill {
 
 export interface Badge {
     id: string;
+    /** The student's photo, when the row is about a person. */
+    photoUrl?: string | null;
     tenantId: string;
     studentId: string;
     skillId: string;
@@ -137,6 +141,7 @@ export interface Student {
     userId: string;
     name: string;
     email: string;
+    photoUrl?: string | null;
     rollNo: string;
     branch: string;
     gradYear: number;
@@ -256,7 +261,7 @@ export interface Application {
     drive: { id: string; roleTitle: string; ctc: number; tenantId: string; companyId: string; createdBy: string; requiredSkills?: { skillId: string; minScore: number; name: string }[]; category?: DriveCategory; aptitudeRequired?: boolean; minAptitude?: number | null; college?: string; description?: string } | null;
     company: { id: string; name: string; industry: string } | null;
     student: {
-        id: string; name: string; rollNo: string; branch: string; cgpa: number; email: string;
+        id: string; name: string; rollNo: string; branch: string; cgpa: number; email: string; photoUrl?: string | null;
         resume?: { filename: string; bytes: number; uploadedAt: string; provider: string; url: string } | null;
         generalAptitude?: number | null;
         portfolioUrl?: string | null;

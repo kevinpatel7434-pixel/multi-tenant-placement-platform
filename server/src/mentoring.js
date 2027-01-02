@@ -5,6 +5,7 @@
 // at two points: creating the payment reference when a booking is HELD, and
 // issuing the refund or the mentor payout on the transitions below.
 import { db, nextId, findMentor, findMentorByUser, findUser } from './store.js';
+import { photoHref } from './storage.js';
 import { audit } from './store.js';
 
 export const COMMISSION_PCT = 15;      // platform share of a released session
@@ -25,6 +26,8 @@ export function mentorCard(mentor) {
     ...mentor,
     name: user?.name || mentor.name,
     email: user?.email || '',
+    // The face the student sees on the mentor card; null keeps the initials.
+    photoUrl: photoHref(user),
     slots: mentor.slots.map((slot) => ({
       ...slot,
       booked: db.bookings.some((b) => b.slotId === slot.id && ['HELD', 'RELEASED'].includes(b.status)),

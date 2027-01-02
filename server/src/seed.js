@@ -270,6 +270,17 @@ export function seed() {
     });
   });
 
+  // Demo profile photos: three students and one mentor, so the photo path is visible
+  // on a fresh install before anyone uploads. The images ship in
+  // server/seed-assets/photos and are a few KB each; a seeded photo is exempt from
+  // the upload sweep like a seeded logo or resume.
+  const SEED_PHOTOS = { 'u-stu-1': 'aarav.png', 'u-stu-2': 'diya.png', 'u-stu-4': 'ishita.png', 'u-ment-1': 'sneha.png' };
+  for (const [uid, file] of Object.entries(SEED_PHOTOS)) {
+    const user = db.users.find((u) => u.id === uid);
+    if (!user) continue;
+    user.photo = { provider: 'seed', file, filename: file, mime: 'image/png', bytes: 0, uploadedAt: iso(-40), seeded: true };
+  }
+
   // One demo applicant holds a real resume: the PDF is written under server/uploads
   // at the asset's public id, exactly where an upload would leave it, so the
   // recruiter resume bundle can be exercised end to end.

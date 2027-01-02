@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { ApiService, PublicMentor, errorText } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { IconComponent } from '../../core/icon.component';
+import { AvatarComponent } from '../../core/avatar.component';
 import { ThemeService } from '../../core/theme.service';
 
 /**
@@ -12,7 +13,7 @@ import { ThemeService } from '../../core/theme.service';
  */
 @Component({
     selector: 'app-public-mentors',
-    imports: [RouterLink, IconComponent],
+    imports: [RouterLink, IconComponent, AvatarComponent],
     template: `
         <header class="pub-top">
             <a class="pub-brand" routerLink="/"><span class="pub-mark">CPP</span><span>Campus Placement Platform</span></a>
@@ -41,9 +42,12 @@ import { ThemeService } from '../../core/theme.service';
                     <article class="card">
                         <div class="card-body">
                             <div class="inline" style="justify-content: space-between; align-items: flex-start">
-                                <div>
+                                <div class="inline" style="gap: 10px; align-items: center">
+                                    <app-avatar [name]="mentor.name || ''" [photo]="mentor.photoUrl" [size]="44" />
+                                    <div>
                                     <div class="cell-strong" style="font-size: clamp(16.5px, calc(15px + 0.18vw), 18.75px)">{{ mentor.name }}</div>
                                     <div class="cell-sub">₹{{ mentor.ratePerSession }} per session</div>
+                                    </div>
                                 </div>
                                 <span class="chip ok">{{ mentor.slots.length }} {{ mentor.slots.length === 1 ? 'slot' : 'slots' }} open</span>
                             </div>

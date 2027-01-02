@@ -1,12 +1,14 @@
 import { Component, Input } from '@angular/core';
 import { Application } from './models';
+import { AvatarComponent } from './avatar.component';
 
 /** The full candidate record, shared by the navbar stage drawer and the pipeline cards. */
 @Component({
     selector: 'app-candidate-record',
+    imports: [AvatarComponent],
     template: `
         <div class="stage-detail-head">
-            <span class="avatar">{{ (app.student?.name || 'S').slice(0, 1) }}</span>
+            <app-avatar [name]="app.student?.name || ''" [photo]="app.student?.photoUrl" [size]="34" radius="11px" />
             <div>
                 <div class="who">{{ app.student?.name }}</div>
                 <div class="role">{{ app.student?.rollNo }} · {{ app.student?.branch }} · CGPA {{ app.student?.cgpa }}</div>

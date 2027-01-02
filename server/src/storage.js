@@ -42,7 +42,7 @@ export function migrateLegacyUploads(log = console.log) {
 /** Absolute path of one stored asset, whichever kind it is. */
 export function assetFilePath(kind, asset) {
     if (!asset || !asset.publicId) return null;
-    if (kind === 'logo') {
+    if (kind === 'logo' || kind === 'photo') {
         const ext = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }[asset.mime] || 'png';
         return path.join(UPLOAD_ROOT, `${asset.publicId}.${ext}`);
     }
@@ -238,6 +238,124 @@ export function localLogoPath(asset) {
     const ext = LOGO_TYPES[asset.mime] || 'png';
     const file = path.join(UPLOAD_ROOT, `${asset.publicId}.${ext}`);
     return fs.existsSync(file) ? file : null;
+}
+
+// ---------------------------------------------------------------- profile photos
+// A person's photo rides the same module as a resume and a college logo: Cloudinary
+// when its keys are in server/.env, local disk otherwise. Same image types and the
+// same 1 MB ceiling as the college mark, so a photo is never a heavier upload than
+// the logo. The browser crops to a square before sending, so nothing here has to
+// guess at a shape.
+const PHOTO_TYPES = LOGO_TYPES;
+export const PHOTO_LIMIT = LOGO_LIMIT;
+export const looksLikePhoto = looksLikeLogo;
+
+export function photoStorageInfo() {
+    return {
+        mode: logoMode(),
+        path: 'tenantId/photos/<uuid>.<ext>',
+        types: Object.keys(PHOTO_TYPES),
+        limitBytes: PHOTO_LIMIT,
+    };
+}
+
+/** Uploads one profile photo and returns what the user record keeps. */
+export async function putPhoto(buffer, { tenantId, filename, mime }) {
+    const ext = PHOTO_TYPES[mime] || 'png';
+    const folder = `${tenantId || 'shared'}/photos`;
+    const publicId = `${folder}/${randomUUID()}`;
+    const safeName = String(filename || `photo.${ext}`).replace(/[^A-Za-z0-9._-]/g, '_').slice(-80);
+    if (logoMode() === 'cloudinary') {
+        const timestamp = Math.floor(Date.now() / 1000);
+        const params = { public_id: publicId, timestamp };
+        const form = new FormData();
+        form.append('file', new Blob([buffer], { type: mime }), safeName);
+        form.append('public_id', publicId);
+        form.append('timestamp', String(timestamp));
+        form.append('api_key', apiKey());
+        form.append('signature', signature(params));
+        const response = await fetch(`https://api.cloudinary.com/v1_1/${cloudName()}/image/upload`, { method: 'POST', body: form });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok || !body.public_id) {
+            throw new Error(`Cloudinary upload failed: ${body.error?.message || response.status}`);
+        }
+        return { provider: 'cloudinary', publicId: body.public_id, url: body.secure_url || null, filename: safeName, bytes: buffer.length, mime };
+    }
+    const dir = path.join(UPLOAD_ROOT, folder);
+    fs.mkdirSync(dir, { recursive: true });
+    const stored = `${path.basename(publicId)}.${ext}`;
+    fs.writeFileSync(path.join(dir, stored), buffer);
+    return { provider: 'local', publicId, url: `/uploads/${folder}/${stored}`, filename: safeName, bytes: buffer.length, mime };
+}
+
+/**
+ * Where the browser loads a person's photo from, or null when there is none. The
+ * URL is always this API's own path, never a provider URL, so no bucket, folder or
+ * cloud name reaches the client.
+ */
+export function photoHref(user) {
+    const photo = user?.photo;
+    if (!photo || !user?.id) return null;
+    const stamp = Date.parse(photo.uploadedAt || photo.createdAt || '');
+    return `/api/v1/photos/${user.id}${Number.isFinite(stamp) && stamp ? `?v=${stamp}` : ''}`;
+}
+
+/** Absolute path of a locally stored photo, or null. */
+export function localPhotoPath(asset) {
+    if (!asset || asset.provider !== 'local' || !asset.publicId) return null;
+    const ext = PHOTO_TYPES[asset.mime] || 'png';
+    const file = path.join(UPLOAD_ROOT, `${asset.publicId}.${ext}`);
+    return fs.existsSync(file) ? file : null;
+}
+
+const SEED_PHOTO_ROOT = path.resolve(__dirname, '../seed-assets/photos');
+
+/** A demo photo ships in the repo rather than in the uploads folder. */
+export function seedPhotoPath(asset) {
+    if (!asset || asset.provider !== 'seed' || !asset.file) return null;
+    const file = path.join(SEED_PHOTO_ROOT, path.basename(asset.file));
+    return fs.existsSync(file) ? file : null;
+}
+
+/** Removes the stored photo so a replace or a delete leaves nothing behind. */
+export async function removePhoto(asset) {
+    if (!asset) return;
+    if (asset.provider === 'cloudinary') {
+        if (!cloudName() || !apiKey() || !apiSecret()) return;
+        const timestamp = Math.floor(Date.now() / 1000);
+        const params = { public_id: asset.publicId, timestamp, invalidate: 'true' };
+        const form = new FormData();
+        Object.entries(params).forEach(([key, value]) => form.append(key, String(value)));
+        form.append('api_key', apiKey());
+        form.append('signature', signature(params));
+        await fetch(`https://api.cloudinary.com/v1_1/${cloudName()}/image/destroy`, { method: 'POST', body: form }).catch(() => null);
+        return;
+    }
+    const file = localPhotoPath(asset);
+    if (file) fs.rmSync(file, { force: true });
+}
+
+/**
+ * The bytes of a stored photo, whichever provider holds it. Cloudinary assets are
+ * read here rather than redirected to, so the response the browser gets never names
+ * the cloud.
+ */
+export async function photoBytes(asset) {
+    if (!asset) return null;
+    if (asset.provider === 'seed') {
+        const file = seedPhotoPath(asset);
+        return file ? { buffer: fs.readFileSync(file), mime: asset.mime || 'image/png' } : null;
+    }
+    if (asset.provider === 'cloudinary') {
+        if (!cloudName()) return null;
+        const url = asset.url || `https://res.cloudinary.com/${cloudName()}/image/upload/${asset.publicId}`;
+        const response = await fetch(url).catch(() => null);
+        if (!response || !response.ok) return null;
+        const buffer = Buffer.from(await response.arrayBuffer());
+        return { buffer, mime: asset.mime || response.headers.get('content-type') || 'image/png' };
+    }
+    const file = localPhotoPath(asset);
+    return file ? { buffer: fs.readFileSync(file), mime: asset.mime || 'image/png' } : null;
 }
 
 const SEED_LOGO_ROOT = path.resolve(__dirname, '../seed-assets/logos');

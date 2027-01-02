@@ -3208,6 +3208,7 @@ body:has(.auth-landing-top)::-webkit-scrollbar,
 /* -------------------------------------------------- assistant (floating chat) */
 .assist { position: fixed; right: 22px; bottom: 22px; z-index: 70; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; }
 .assist-btn {
+  position: relative; z-index: 1;
   width: 52px; height: 52px; border-radius: 50%; border: 0; cursor: pointer;
   display: grid; place-items: center;
   background: linear-gradient(135deg, #2b4a7d, #173a62);
@@ -3908,7 +3909,7 @@ body:has(.app-shell) .sidebar button.nav-link:hover { background-image: linear-g
      list where it belongs, with the same full-width capsules as the rail. */
   body:has(.app-shell) .sidebar.mobile-open { grid-template-columns: minmax(0, 1fr); }
   body:has(.app-shell) .sidebar.mobile-open {
-    border-radius: 0 0 22px 22px;
+    border-radius: 22px;
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, .48),
       inset 1px 0 0 rgba(255, 255, 255, .22),
@@ -3919,4 +3920,313 @@ body:has(.app-shell) .sidebar button.nav-link:hover { background-image: linear-g
 
 @media (prefers-reduced-motion: reduce) {
   body:has(.app-shell) .sidebar { animation: none; }
+}
+
+/* ================================================= quick actions, glass chips
+   Kevin, Jan 2, 2027: the phone quick row read as five pale flat circles with the same thin
+   outline glyph in each. Every action now has its own two-tone glyph and its own tint on a
+   glass chip, so the row belongs with the glass panel and the cards. The row's layout, size
+   and order are unchanged: same 62px item, same 52px circle, same gaps and padding. */
+@media (max-width: 860px) {
+  .mob-quick-item { --tint: #3b53c9; }
+
+  .mob-quick-item .qi {
+    position: relative;
+    color: var(--tint);
+    border: 1px solid color-mix(in srgb, var(--tint) 22%, rgba(255, 255, 255, .9));
+    background-color: color-mix(in srgb, var(--cpp-surface) 58%, transparent);
+    background-image:
+      radial-gradient(120% 100% at 30% -6%, color-mix(in srgb, var(--tint) 20%, transparent), rgba(255, 255, 255, 0) 62%),
+      linear-gradient(180deg, rgba(255, 255, 255, .96), rgba(255, 255, 255, .58));
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, .95),
+      inset 0 -10px 16px -14px color-mix(in srgb, var(--tint) 60%, transparent),
+      0 10px 20px -16px rgba(16, 30, 58, .8);
+    backdrop-filter: blur(14px) saturate(155%);
+    -webkit-backdrop-filter: blur(14px) saturate(155%);
+    transition: transform 190ms cubic-bezier(.2, .8, .25, 1), box-shadow 190ms ease,
+                background-color 190ms ease, border-color 190ms ease, color 190ms ease;
+  }
+  /* The set sizes the svg itself at 15px, which is why the glyphs looked lost inside a 52px
+     circle: size the drawing, not just the host. */
+  .mob-quick-item .qi app-icon,
+  .mob-quick-item .qi app-icon .ico { width: 25px; height: 25px; }
+  .mob-quick-item .ql { font-size: 10.8px; color: var(--cpp-ink-2); transition: color 160ms ease; }
+
+  /* hover: the chip lifts and the tint comes forward */
+  /* the row's items are links, so the global hover underline would land on the label */
+  .mob-quick-item, .mob-quick-item:hover, .mob-quick-item:focus { text-decoration: none; }
+  .mob-quick-item:hover .qi {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--tint) 42%, rgba(255, 255, 255, .9));
+    background-image:
+      radial-gradient(120% 100% at 30% -6%, color-mix(in srgb, var(--tint) 42%, transparent), rgba(255, 255, 255, 0) 66%),
+      linear-gradient(180deg, rgba(255, 255, 255, .99), rgba(255, 255, 255, .72));
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 1),
+      inset 0 -10px 16px -14px color-mix(in srgb, var(--tint) 70%, transparent),
+      0 16px 26px -18px rgba(16, 30, 58, .9);
+  }
+  .mob-quick-item:hover .ql { color: var(--cpp-ink); }
+
+  /* pressed */
+  .mob-quick-item:active .qi {
+    transform: translateY(0) scale(.95);
+    box-shadow:
+      inset 0 2px 6px color-mix(in srgb, var(--tint) 30%, transparent),
+      0 6px 12px -12px rgba(16, 30, 58, .9);
+  }
+
+  /* the current page: a filled chip in its own tint */
+  .mob-quick-item.active .qi {
+    color: #fff;
+    border-color: transparent;
+    background-color: transparent;
+    background-image:
+      radial-gradient(120% 100% at 32% 0%, rgba(255, 255, 255, .34), rgba(255, 255, 255, 0) 60%),
+      linear-gradient(165deg, color-mix(in srgb, var(--tint) 92%, #0a1730), color-mix(in srgb, var(--tint) 64%, #0a1730));
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, .55),
+      inset 0 -10px 18px -14px rgba(0, 0, 0, .5),
+      0 14px 26px -16px color-mix(in srgb, var(--tint) 70%, rgba(16, 30, 58, .8));
+  }
+  .mob-quick-item.active .ql { color: var(--cpp-ink); font-weight: 600; }
+
+  /* keyboard focus */
+  .mob-quick-item:focus-visible { outline: none; }
+  .mob-quick-item:focus-visible .qi {
+    box-shadow:
+      0 0 0 3px color-mix(in srgb, var(--tint) 45%, transparent),
+      0 0 0 6px color-mix(in srgb, var(--tint) 18%, transparent),
+      inset 0 1px 0 rgba(255, 255, 255, .95);
+  }
+
+  /* dark: the same chip in the dark material */
+  [data-theme="dark"] .mob-quick-item .qi {
+    color: color-mix(in srgb, var(--tint) 45%, #ffffff);
+    border-color: color-mix(in srgb, var(--tint) 34%, rgba(255, 255, 255, .12));
+    background-color: rgba(255, 255, 255, .05);
+    background-image:
+      radial-gradient(120% 100% at 30% -6%, color-mix(in srgb, var(--tint) 34%, transparent), rgba(255, 255, 255, 0) 66%),
+      linear-gradient(180deg, rgba(255, 255, 255, .12), rgba(255, 255, 255, .03));
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, .22),
+      inset 0 -10px 16px -14px color-mix(in srgb, var(--tint) 70%, transparent),
+      0 12px 22px -16px rgba(0, 0, 0, .9);
+  }
+  [data-theme="dark"] .mob-quick-item.active .qi {
+    color: #fff;
+    background-image:
+      radial-gradient(120% 100% at 32% 0%, rgba(255, 255, 255, .3), rgba(255, 255, 255, 0) 60%),
+      linear-gradient(165deg, color-mix(in srgb, var(--tint) 86%, #07101f), color-mix(in srgb, var(--tint) 52%, #07101f));
+  }
+}
+
+/* ============================================ notifications panel, phone width
+   Kevin, Jan 2, 2027: the panel header pushed "Mark all read" past the right edge. The phone
+   rule that turns header buttons into 38px circles also caught this one, so its label painted
+   outside the circle. The panel is edge-to-edge with margins now, the header can wrap, and the
+   action is a normal pill. Titles, bodies and the unread dot are swept in the same pass. */
+@media (max-width: 860px) {
+  .bell-panel {
+    position: fixed;
+    left: 10px;
+    right: 10px;
+    top: 62px;
+    width: auto;
+    max-width: none;
+    box-sizing: border-box;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    border-radius: 16px;
+  }
+  .bell-head { flex-wrap: wrap; row-gap: 8px; padding: 12px 14px; }
+  .bell-head strong { flex: 1 1 auto; min-width: 0; font-size: 15px; }
+  .topbar-right .bell-panel .btn,
+  .topbar-right .bell-panel .btn.ghost,
+  .topbar-right .bell-panel .btn.ghost.sm,
+  .bell-panel .btn {
+    width: auto;
+    height: auto;
+    min-height: 32px;
+    padding: 0 12px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    line-height: 1;
+    white-space: nowrap;
+    background: color-mix(in srgb, var(--cpp-surface) 90%, transparent);
+    border: 1px solid var(--cpp-line);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .bell-item { padding: 12px 14px; }
+  .bell-text { min-width: 0; }
+  .bell-text strong, .bell-body { overflow-wrap: anywhere; }
+  .bell-when { white-space: nowrap; }
+  .bell-dot { flex: 0 0 auto; margin-top: 6px; }
+  .bell-empty { padding: 16px 14px; }
+}
+
+
+/* ==================================== the phone drawer is a sheet on the screen
+   Kevin, Jan 2, 2027: tapping More should bring the whole menu up in front, with Assistant,
+   Dark mode and Sign out already on screen. The panel is now pinned between the header and
+   the tab bar, the nav list takes the space that is left, and those three rows are pinned to
+   the panel's foot, so nothing sits below the fold on any phone height. */
+@media (max-width: 860px) {
+  .nav-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 44;
+    border: 0;
+    padding: 0;
+    background: rgba(9, 18, 34, .30);
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+    animation: nav-scrim-in 220ms ease both;
+  }
+  @keyframes nav-scrim-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  body:has(.app-shell) .sidebar.mobile-open {
+    position: fixed;
+    z-index: 46;
+    left: 10px;
+    right: 10px;
+    top: 74px;
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    /* the rail's min-height:100% would stretch the sheet past the viewport */
+    min-height: 0;
+    height: auto;
+    padding: 12px 12px 10px;
+    overflow: hidden;
+    border-radius: 22px;
+  }
+  body:has(.app-shell) .sidebar.mobile-open .nav-group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 0;
+  }
+  /* the list scrolls inside the sheet, so the foot never leaves the screen */
+  body:has(.app-shell) .sidebar.mobile-open .nav-group:not(.nav-group--foot) {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    padding-right: 2px;
+  }
+  body:has(.app-shell) .sidebar.mobile-open .nav-group--foot {
+    flex: 0 0 auto;
+    margin-top: 0;
+    padding-top: 10px;
+  }
+  /* those three rows read like the rest of the list, not like disabled buttons */
+  body:has(.app-shell) .sidebar.mobile-open .nav-group--foot .nav-link,
+  [data-theme="dark"] body:has(.app-shell) .sidebar.mobile-open .nav-group--foot .nav-link {
+    color: #c8d3e6;
+    font-weight: 550;
+  }
+  [data-theme="dark"] body:has(.app-shell) .sidebar.mobile-open .nav-group--foot .nav-link { color: #b9c6dc; }
+  body:has(.app-shell) .sidebar.mobile-open .nav-group--foot .nav-link app-icon { opacity: .85; }
+  body:has(.app-shell) .sidebar.mobile-open .nav-group--foot .nav-link:hover { color: #fff; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-scrim { animation: none; }
+}
+
+/* ============================================ panels read as their own layer
+   Kevin, Jan 2, 2027: the Assistant panel opened in almost the same surface as the page, so
+   it did not read as something that had opened. Both panels now dim and soften the page
+   behind them, and carry a tinted surface, a hairline accent border and a deeper shadow, so
+   the open layer is unmistakable. Light and dark each get their own values. */
+.panel-scrim,
+.assist-scrim {
+    position: fixed;
+    inset: 0;
+    border: 0;
+    padding: 0;
+    background: rgba(10, 20, 38, .34);
+    backdrop-filter: blur(2.5px) saturate(115%);
+    -webkit-backdrop-filter: blur(2.5px) saturate(115%);
+    animation: panel-scrim-in 200ms ease both;
+}
+.panel-scrim { z-index: 55; }
+.assist-scrim { z-index: 0; cursor: default; }
+/* the bell lives in the header's stacking context, so lift it over the scrim while it is open */
+.app-shell:has(.bell-panel) .topbar { z-index: 58; }
+[data-theme="dark"] .panel-scrim,
+[data-theme="dark"] .assist-scrim { background: rgba(3, 8, 18, .52); }
+@keyframes panel-scrim-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+.assist-panel {
+    /* the scrim is a positioned sibling, so the panel must be positioned too or it paints under it */
+    position: relative;
+    z-index: 1;
+    border-radius: 16px;
+    border: 1px solid color-mix(in srgb, var(--cpp-line) 72%, var(--cpp-accent));
+    background: color-mix(in srgb, var(--cpp-surface) 94%, #ffffff);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, .85),
+        0 30px 70px -28px rgba(12, 26, 48, .62),
+        0 6px 18px -12px rgba(12, 26, 48, .45);
+}
+.assist-head {
+    background: color-mix(in srgb, var(--cpp-accent) 9%, var(--cpp-surface));
+    border-bottom-color: color-mix(in srgb, var(--cpp-line) 70%, transparent);
+}
+.assist-msg span { background: color-mix(in srgb, var(--cpp-ink) 6%, var(--cpp-surface)); }
+.assist-msg.mine span { background: var(--cpp-accent); color: #fff; }
+[data-theme="dark"] .assist-panel {
+    background: color-mix(in srgb, var(--cpp-surface) 88%, #0a1424);
+    border-color: color-mix(in srgb, var(--cpp-accent) 40%, rgba(255, 255, 255, .16));
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, .14),
+        0 34px 80px -30px rgba(0, 0, 0, .92),
+        0 6px 18px -12px rgba(0, 0, 0, .8);
+}
+[data-theme="dark"] .assist-head { background: color-mix(in srgb, var(--cpp-accent) 16%, #0c1728); }
+[data-theme="dark"] .assist-msg span { background: rgba(255, 255, 255, .08); }
+
+/* the notifications panel is the same kind of layer */
+.bell-panel {
+    border-radius: 14px;
+    border: 1px solid color-mix(in srgb, var(--cpp-line) 72%, var(--cpp-accent));
+    background: color-mix(in srgb, var(--cpp-surface) 96%, #ffffff);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, .85),
+        0 26px 60px -26px rgba(12, 26, 48, .55),
+        0 6px 16px -12px rgba(12, 26, 48, .4);
+}
+[data-theme="dark"] .bell-panel {
+    background: color-mix(in srgb, var(--cpp-surface) 90%, #0a1424);
+    border-color: color-mix(in srgb, var(--cpp-accent) 36%, rgba(255, 255, 255, .14));
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, .12),
+        0 26px 64px -26px rgba(0, 0, 0, .92);
+}
+@media (prefers-reduced-motion: reduce) {
+    .panel-scrim, .assist-scrim { animation: none; }
+}
+
+/* a link that opens a cached file: a button, so the page can hand it a blob URL */
+button.resume-open {
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    color: var(--cpp-accent);
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 2px;
 }

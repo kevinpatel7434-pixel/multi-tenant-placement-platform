@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService, Booking, MentorCard, errorText } from '../../core/api.service';
 import { IconComponent } from '../../core/icon.component';
+import { AvatarComponent } from '../../core/avatar.component';
 
 /**
  * Mentors a student can book. The fee is held in a simulated escrow: nothing is
@@ -9,7 +10,7 @@ import { IconComponent } from '../../core/icon.component';
  */
 @Component({
     selector: 'app-student-mentors',
-    imports: [FormsModule, IconComponent],
+    imports: [FormsModule, IconComponent, AvatarComponent],
     template: `
         <div class="page-head">
             <div>
@@ -31,7 +32,10 @@ import { IconComponent } from '../../core/icon.component';
                         @for (m of mentors(); track m.id) {
                             <tr>
                                 <td>
-                                    <div class="cell-strong">{{ m.name }}</div>
+                                    <div class="inline" style="gap: 8px; align-items: center">
+                                        <app-avatar [name]="m.name || ''" [photo]="m.photoUrl" [size]="34" />
+                                        <div class="cell-strong">{{ m.name }}</div>
+                                    </div>
                                     @if (m.rating) {
                                         <div class="cell-sub">★ {{ m.rating }}/5@if (m.ratingsCount) { <span> · {{ m.ratingsCount }} rating{{ m.ratingsCount === 1 ? '' : 's' }}</span> }</div>
                                     } @else { <div class="cell-sub">No ratings yet</div> }

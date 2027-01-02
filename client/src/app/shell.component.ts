@@ -6,19 +6,40 @@ import { AuthService } from './core/auth.service';
 import { NAV, PROFILE_PATH } from './core/nav';
 import { Application, ROLE_LABELS, homeFor } from './core/models';
 import { ThemeService } from './core/theme.service';
-import { IconComponent } from './core/icon.component';
+import { DuoIconName, IconComponent } from './core/icon.component';
 import { CandidateRecordComponent } from './core/candidate-record.component';
+import { AvatarComponent } from './core/avatar.component';
+import { CachedImageDirective } from './core/cached-image.directive';
 import { runEntryMotion } from './core/motion';
 import { flipIcon, pop } from './core/micro';
 
+/* The phone quick row is the five or six things a role reaches for most. Each one gets its
+   own two-tone glyph and its own tint, so the row reads as a set of distinct actions rather
+   than five copies of the same circle. Everything unmapped keeps its nav icon. */
+const QUICK_ACTIONS: Record<string, { icon: DuoIconName; tint: string }> = {
+    '/tpo/recruiters': { icon: 'duo-recruiters', tint: '#2f5fc4' },
+    '/tpo/pipeline': { icon: 'duo-pipeline', tint: '#0f8f86' },
+    '/tpo/insights': { icon: 'duo-insights', tint: '#6a4fc8' },
+    '/tpo/plan': { icon: 'duo-plans', tint: '#b0791a' },
+    '/recruiter/credits': { icon: 'duo-plans', tint: '#b0791a' },
+    '/student/coding': { icon: 'duo-coding', tint: '#4a63d8' },
+    '/student/drives': { icon: 'duo-job', tint: '#2b8a5a' },
+    '/student/applications': { icon: 'duo-applications', tint: '#3a7ca5' },
+    '/student/mentors': { icon: 'duo-mentors', tint: '#b34d7d' },
+};
+const QUICK_FALLBACK_TINT = '#3b53c9';
+
 @Component({
     selector: 'app-shell',
-    imports: [RouterOutlet, RouterLink, RouterLinkActive, IconComponent, CandidateRecordComponent, FormsModule],
+    imports: [RouterOutlet, RouterLink, RouterLinkActive, IconComponent, CandidateRecordComponent, FormsModule, AvatarComponent, CachedImageDirective],
     template: `
         <div class="app-shell" [style.--college]="accent()">
+            @if (bellOpen()) {
+                <button type="button" class="panel-scrim" aria-label="Close notifications" (click)="bellOpen.set(false)"></button>
+            }
             <header class="topbar">
                 <div class="mob-head">
-                    <span class="mob-avatar" aria-hidden="true">{{ initials() }}</span>
+                    <app-avatar class="mob-avatar" [name]="auth.user()?.name || ''" [photo]="auth.user()?.photoUrl" [size]="40" />
                     <span class="mob-hello">
                         <span class="mob-greet">{{ greeting() }}</span>
                         <strong>Hello, {{ firstName() }}</strong>
@@ -26,7 +47,7 @@ import { flipIcon, pop } from './core/micro';
                 </div>
                 <div class="brand">
                     @if (auth.logoUrl(); as logo) {
-                        <img class="brand-mark-img" [src]="logo" [alt]="auth.tenantName() + ' logo'" />
+                        <img class="brand-mark-img" [appCachedImage]="logo" [alt]="auth.tenantName() + ' logo'" />
                     } @else {
                         <span class="brand-mark">{{ logoText() }}</span>
                     }
@@ -95,7 +116,7 @@ import { flipIcon, pop } from './core/micro';
                         }
                     </div>
                     <a class="user-chip user-chip--link" [routerLink]="profilePath()" title="Edit your profile" aria-label="Edit your profile">
-                        <span class="user-chip-avatar" aria-hidden="true">{{ initials() }}</span>
+                        <app-avatar class="user-chip-avatar" [name]="auth.user()?.name || ''" [photo]="auth.user()?.photoUrl" [size]="32" />
                         <span class="user-chip-text">
                             <strong>{{ auth.user()?.name }}</strong>
                             <span>{{ roleLabel() }}</span>
@@ -116,16 +137,21 @@ import { flipIcon, pop } from './core/micro';
                 @for (quick of mobileShortcuts(); track quick.path) {
                     <a class="mob-quick-item" [routerLink]="quick.path" routerLinkActive="active"
                         [routerLinkActiveOptions]="{ exact: quick.path.split('/').length === 2 }"
+                        [style.--tint]="quick.tint"
                         (click)="closeMobileNav()">
                         <span class="qi"><app-icon [name]="quick.icon"></app-icon></span>
                         <span class="ql">{{ quick.short }}</span>
                     </a>
                 }
-                <button type="button" class="mob-quick-item" (click)="toggleChat()">
-                    <span class="qi"><app-icon name="search"></app-icon></span>
+                <button type="button" class="mob-quick-item" [style.--tint]="assistantTint" (click)="toggleChat()">
+                    <span class="qi"><app-icon name="duo-assistant"></app-icon></span>
                     <span class="ql">Assistant</span>
                 </button>
             </div>
+
+            @if (navOpen()) {
+                <button type="button" class="nav-scrim" aria-label="Close menu" (click)="closeMobileNav()"></button>
+            }
 
             <div class="layout">
                 <aside class="sidebar" id="app-navigation" [class.mobile-open]="navOpen()">
@@ -180,6 +206,7 @@ import { flipIcon, pop } from './core/micro';
 
             <div class="assist">
                 @if (chatOpen()) {
+                    <button type="button" class="assist-scrim" aria-label="Close assistant" (click)="chatOpen.set(false)"></button>
                     <div class="assist-panel" role="dialog" aria-label="Ask about this college">
                         <div class="assist-head">
                             <strong>Assistant</strong>
@@ -199,7 +226,7 @@ import { flipIcon, pop } from './core/micro';
                             }
                         </div>
                         <form class="assist-form" (submit)="submitChat($event)">
-                            <input class="input" name="assistQuestion" [(ngModel)]="chatDraft" placeholder="Poocho: kitne placed, kaun si drive open hai..." aria-label="Your question" />
+                            <input class="input" name="assistQuestion" [(ngModel)]="chatDraft" placeholder="Kuch bhi poocho..." aria-label="Your question" />
                             <button type="submit" class="btn sm" [disabled]="chatBusy()">Ask</button>
                         </form>
                     </div>
@@ -297,6 +324,8 @@ export class ShellComponent implements OnInit {
     readonly chatChips = signal<string[]>(['How many students are placed?', 'Which drives are open?', 'Highest package']);
 
     toggleChat(): void {
+        // the assistant is its own layer: the phone drawer gets out of the way
+        this.navOpen.set(false);
         this.chatOpen.update((open) => !open);
         if (this.chatOpen() && !this.chatLog().length) {
             this.chatLog.set([{ who: 'bot', text: 'Hi! Is college ke data se jawab de sakta hoon — students, drives, applications, packages. Kuch poocho.' }]);
@@ -457,12 +486,17 @@ export class ShellComponent implements OnInit {
     });
     /** First four destinations of the role's nav, shown as the phone tab bar. */
     /** The phone header row carries the pages the tab bar has no room for. */
+    readonly assistantTint = QUICK_FALLBACK_TINT;
     readonly mobileShortcuts = computed(() =>
-        (this.nav()[0]?.items ?? []).slice(4, 8).map((item) => ({
-            path: item.path,
-            icon: item.icon,
-            short: item.label.split(' ')[0],
-        })),
+        (this.nav()[0]?.items ?? []).slice(4, 8).map((item) => {
+            const action = QUICK_ACTIONS[item.path];
+            return {
+                path: item.path,
+                icon: action ? action.icon : item.icon,
+                tint: action ? action.tint : QUICK_FALLBACK_TINT,
+                short: item.label.split(' ')[0],
+            };
+        }),
     );
     readonly mobileTabs = computed(() =>
         (this.nav()[0]?.items ?? []).slice(0, 4).map((item) => ({

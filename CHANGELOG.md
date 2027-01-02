@@ -2,6 +2,111 @@
 
 One entry per pass. Newest first. Each entry says what changed in the app and what changed in the docs.
 
+## 2027-01-02 (super admin: the figures belong to the dashboard)
+
+App
+- The platform-wide figures (colleges, students enrolled, drives posted, applications received,
+  annual run rate, average per college, students per college, applications per drive) now appear on
+  the admin **Dashboard** only. The **Platform** page no longer repeats them: it is the management
+  page, with the search list, the user table and the announcement panel, and its heading says so
+  ("Users & announcements"). Both routes share one component, so the page flag now follows the route
+  instead of being read once.
+- The dashboard keeps the "Platform right now" strip and the "Open colleges & plans" link under the
+  cards.
+
+Docs
+- This entry.
+
+## 2027-01-02 (files cached on the device, and never a stale face)
+
+App
+- **Device cache for three files.** College logo, profile photos and resume PDFs are now kept in
+  IndexedDB on the user's own device instead of being pulled from the server every time. Each entry
+  is keyed by the signed-in user, the kind of file, the owner and the version stamp the API puts on
+  the URL, and carries the moment it was cached. Signing out leaves the cache alone, so coming
+  straight back is instant; an entry older than 24 hours is deleted the next time the app opens, and
+  the file is fetched from the server again.
+- **A replaced photo can never come back.** The stamp in `photoUrl`/`logoUrl` is the server's current
+  version. Before a cached file is used, every entry for the same owner with a different stamp is
+  deleted, so an old picture is not just unused, it is gone. Nothing is drawn from the remote path
+  either: the avatar shows initials until the bytes resolve, so the previous photo cannot flash for a
+  frame while the new one loads.
+- **Write-through.** Uploading, replacing or removing a photo updates the device cache in the same
+  action, and saving or deleting a resume does the same, so the session that made the change never
+  reads the old bytes.
+- **Failures fall back, they do not break.** A missing or unreadable blob is dropped and refetched, an
+  endpoint that answers 500 or a network that is gone leaves initials in place, and no page waits on
+  the cache to render. With IndexedDB unavailable (private mode, blocked storage, quota) every read
+  goes to the network as before.
+- `img-src` in the Content-Security-Policy now allows `blob:`, which is how a cached image is drawn.
+
+Docs
+- README gains a "Files cached on the device" section: the 24-hour rule, the per-user keys, the
+  version check, what happens on a corrupt entry or a failed fetch, and the shared-computer caveat.
+- This entry.
+
+## 2027-01-02 (profile photos, and education as a list)
+
+App
+- **Profile photos, every role.** A person can upload a photo from their own profile page: pick an
+  image, see it in the avatar before saving, save, replace or remove it. Student, TPO, recruiter,
+  mentor and platform admin all have it (the four staff roles share the account card, so it is one
+  control). The browser centre-crops to a square and re-encodes at 512x512 before anything leaves
+  the page, so a wide or tall picture is never stretched by a round container, and the stored file
+  stays small. Storage is the module that already takes resumes and logos: Cloudinary when the three
+  keys are in `server/.env`, local disk otherwise, PNG/JPEG/WebP only, 1 MB ceiling, magic-number
+  checked on the server.
+- **A face wherever a person is identified.** Header avatar (desktop chip and phone greeting),
+  drawer/header account chip, pipeline candidate cards and the stage drawer, the TPO student list,
+  the marksheet verification queue, recruiter applicants, the mentor cards (student view and public
+  pages) and the placement-cell block on the TPO dashboard. `app-avatar` is one component: photo when
+  there is one, initials when there is not, and initials again if the image fails to load. The host
+  is sized by the caller, so a photo and initials occupy exactly the same box and no layout shifts.
+- **Seeded faces.** Three demo students (Aarav Mehta, Diya Shah, Ishita Patel) and one mentor (Sneha
+  Iyer) ship with a small illustration in `server/seed-assets/photos/`, so a fresh install shows the
+  feature without anyone uploading first. Everyone else keeps their initials, which is the point.
+- **Education is a list, not a row.** The resume builder's education section takes any number of
+  entries, each with degree, field, institute, start year, end year or "still pursuing", and
+  grade/CGPA. Entries can be added, removed and moved up or down; the first row is prefilled from the
+  student's own record, and a single row stays when the list is emptied. The preview and the PDF the
+  builder produces print every entry, in list order, instead of only the first one.
+- **No storage detail in any response.** A photo is served from `GET /api/v1/photos/:userId` as
+  bytes; the API returns only `photoUrl`, which is its own path with a cache-busting stamp. Provider,
+  public id, folder and any Cloudinary URL stay on the server, and a Cloudinary copy is read
+  server-side and streamed rather than redirected to. The upload sweep knows about photos too, so a
+  photo past the TTL is deleted and its record cleared like any other upload.
+
+Docs
+- README gains the profile-photo section (storage table, limits, the public read route) and the
+  resume-builder education note.
+- This entry.
+
+## 2027-01-02 (quick actions, panels and the phone drawer)
+
+App
+- **Quick-action row.** Every action in the phone quick row has its own two-tone glyph and its
+  own tint on a glass chip: recruiters, pipeline, insights, plans, assistant, coding, job board,
+  applications and mentors. The glyphs are a new family drawn on the same 24x24 grid (one soft
+  silhouette, one solid shape, a 2px detail line), the drawing itself is sized at 25px so it is
+  not lost in the 52px circle, and the chip has a lit top edge, hover lift, pressed state and a
+  keyboard focus ring. Row layout, size and order are unchanged.
+- **Notifications panel.** The header's phone rule that turns header buttons into 38px circles
+  was also catching "Mark all read", which is why its label painted outside the panel. It is a
+  normal pill now, the header can wrap, and the panel is edge-to-edge with margins, so nothing
+  scrolls sideways at 360, 390 or 430. Titles and bodies wrap, the unread dot and timestamps are
+  swept, and the panel has its own tinted surface and shadow in both themes.
+- **Phone drawer.** Tapping More brings the whole menu up in front of the page, pinned between
+  the header and the tab bar. The list takes the space that is left and scrolls inside the sheet
+  if the screen is short, so Assistant, Dark mode and Sign out are always on screen. A scrim
+  behind it dims the page and closes it on tap. Those three rows now use the same colour and
+  weight as the nav rows in light and dark.
+- **Assistant panel.** It opens over a scrim with a tinted surface, an accent border and a deeper
+  shadow, so it reads as a layer that just opened rather than more page. The notifications panel
+  gets the same treatment. The input placeholder is short enough to fit at phone width.
+
+Docs
+- This entry.
+
 ## 2027-01-02 (the health endpoint stops naming his accounts)
 
 App

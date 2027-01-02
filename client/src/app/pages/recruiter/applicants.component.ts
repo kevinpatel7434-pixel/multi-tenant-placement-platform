@@ -2,11 +2,13 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService, LockedDrive, errorText } from '../../core/api.service';
 import { IconComponent } from '../../core/icon.component';
+import { AvatarComponent } from '../../core/avatar.component';
+import { AssetCacheService } from '../../core/asset-cache.service';
 import { Application, Drive, Skill } from '../../core/models';
 
 @Component({
     selector: 'app-recruiter-applicants',
-    imports: [FormsModule, IconComponent],
+    imports: [FormsModule, IconComponent, AvatarComponent],
     template: `
         <div class="page-head">
             <div>
@@ -58,10 +60,15 @@ import { Application, Drive, Skill } from '../../core/models';
                             @for (app of filtered(); track app.id) {
                                 <tr>
                                     <td>
-                                        <div class="cell-strong">{{ app.student?.name }}</div>
-                                        <div class="cell-sub">{{ app.student?.rollNo }} · {{ app.drive?.roleTitle }}</div>
+                                        <div class="inline" style="gap: 8px; align-items: flex-start">
+                                            <app-avatar [name]="app.student?.name || ''" [photo]="app.student?.photoUrl" [size]="30" />
+                                            <div>
+                                                <div class="cell-strong">{{ app.student?.name }}</div>
+                                                <div class="cell-sub">{{ app.student?.rollNo }} · {{ app.drive?.roleTitle }}</div>
+                                            </div>
+                                        </div>
                                         @if (app.student?.resume) {
-                                            <a class="tiny" [href]="resumeLink(app.student!.id)" target="_blank" rel="noopener">Resume</a>
+                                            <button type="button" class="tiny resume-open" (click)="openResume(app.student!)">Resume</button>
                                         } @else {
                                             <div class="cell-sub">No resume</div>
                                         }
@@ -95,7 +102,14 @@ import { Application, Drive, Skill } from '../../core/models';
 export class RecruiterApplicantsComponent implements OnInit {
     resumeLink(studentId: string): string { return this.api.resumeLink(studentId); }
 
+    /** Cache first, so re-opening the same candidate's resume does not re-download it. */
+    async openResume(student: { id: string; resume?: { uploadedAt?: string } | null }): Promise<void> {
+        const href = await this.cache.resumeUrl(student.id, student.resume?.uploadedAt || '');
+        window.open(href || this.api.resumeLink(student.id), '_blank', 'noopener');
+    }
+
     private readonly api = inject(ApiService);
+    private readonly cache = inject(AssetCacheService);
     readonly drives = signal<Drive[]>([]);
     readonly apps = signal<Application[]>([]);
     readonly skills = signal<Skill[]>([]);

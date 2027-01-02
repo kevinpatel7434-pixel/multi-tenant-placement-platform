@@ -1,6 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { NavigationEnd, Router, RouterLink } from '@angular/router';
+import { filter } from 'rxjs';
 import { AdminCompanyRow, AdminDriveRow, AdminUserRow, Announcement, ApiService, AssessmentSettings, errorText } from '../../core/api.service';
 import { AdminOverview } from '../../core/models';
 import { IconComponent } from '../../core/icon.component';
@@ -12,8 +13,10 @@ import { BarChartComponent, BarPoint, DonutComponent } from '../../core/charts';
     template: `
         <div class="page-head">
             <div>
-                <h1>Platform</h1>
-                <p class="sub">Every college, plan and placement on one screen.</p>
+                <h1>{{ platform() ? 'Users & announcements' : 'Platform' }}</h1>
+                <p class="sub">{{ platform()
+                    ? 'Every account across every role, the company decisions waiting on you, and the announcement each college sees.'
+                    : 'Every college, plan and placement on one screen.' }}</p>
             </div>
             <div class="page-actions">
                 <button type="button" class="btn ghost" (click)="reset()"><app-icon name="refresh"></app-icon>Reset demo data</button>
@@ -25,6 +28,7 @@ import { BarChartComponent, BarPoint, DonutComponent } from '../../core/charts';
         @if (message()) { <div class="notice ok">{{ message() }}</div> }
 
         @if (data(); as d) {
+            @if (!platform()) {
             <div class="grid g4" style="margin-bottom: 12px">
                 <div class="kpi">
                     <div class="cap">Colleges on the platform</div>
@@ -66,6 +70,7 @@ import { BarChartComponent, BarPoint, DonutComponent } from '../../core/charts';
                     <div><div class="cap">Applications per drive</div><div class="num">{{ perCollege(d.totals.applications, d.totals.drives) }}</div><div class="hint">demand per posting</div></div>
                 </div>
             </div>
+            }
 
             @if (!platform()) {
             <div class="card" style="margin-bottom: 14px">
@@ -290,7 +295,12 @@ import { BarChartComponent, BarPoint, DonutComponent } from '../../core/charts';
 })
 export class AdminDashboardComponent implements OnInit {
     private readonly router = inject(Router);
-    readonly platform = () => this.router.url.includes('/platform');
+    /**
+     * The dashboard and the platform page share this component, so which page is on
+     * screen decides what it draws: the eight platform-wide figures belong to the
+     * dashboard, the management tables belong to the platform page.
+     */
+    readonly platform = signal(this.router.url.includes('/platform'));
     private readonly api = inject(ApiService);
     readonly data = signal<AdminOverview | null>(null);
     readonly error = signal('');
@@ -368,6 +378,12 @@ export class AdminDashboardComponent implements OnInit {
         this.api.saveAssessmentSettings(this.settings).subscribe({
             next: (res) => { this.settings = res.settings; this.settingsSaved.set(true); setTimeout(() => this.settingsSaved.set(false), 2500); },
             error: (err) => this.error.set(errorText(err)),
+        });
+    }
+
+    constructor() {
+        this.router.events.pipe(filter((event) => event instanceof NavigationEnd)).subscribe(() => {
+            this.platform.set(this.router.url.includes('/platform'));
         });
     }
 

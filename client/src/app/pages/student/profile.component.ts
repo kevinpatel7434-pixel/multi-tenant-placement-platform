@@ -3,10 +3,12 @@ import { FormsModule } from '@angular/forms';
 import { ApiService, errorText } from '../../core/api.service';
 import { Student } from '../../core/models';
 import { IconComponent } from '../../core/icon.component';
+import { PhotoUploadComponent } from '../../core/photo-upload.component';
+import { AssetCacheService } from '../../core/asset-cache.service';
 
 @Component({
     selector: 'app-student-profile',
-    imports: [FormsModule, IconComponent],
+    imports: [FormsModule, IconComponent, PhotoUploadComponent],
     template: `
         <div class="page-head">
             <div>
@@ -19,6 +21,12 @@ import { IconComponent } from '../../core/icon.component';
         @if (saved()) { <div class="notice ok" style="margin-bottom: 14px">Profile saved.</div> }
 
         @if (student(); as s) {
+            <div class="card" style="margin-bottom: 16px">
+                <div class="card-body">
+                    <app-photo-upload [name]="s.name || ''" [photoUrl]="s.photoUrl || null" />
+                </div>
+            </div>
+
             <div class="card" style="margin-bottom: 16px">
                 <div class="card-head">
                     <h2>Resume</h2>
@@ -37,7 +45,7 @@ import { IconComponent } from '../../core/icon.component';
                                 <div class="cell-sub">{{ sizeKb(r.bytes) }} KB · uploaded {{ r.uploadedAt.slice(0, 10) }} · stored on {{ r.provider === 'cloudinary' ? 'Cloudinary' : 'this server' }}</div>
                             </div>
                             <div class="inline">
-                                <a class="btn ghost sm" [href]="resumeHref()" target="_blank" rel="noopener"><app-icon name="view"></app-icon>View</a>
+                                <button type="button" class="btn ghost sm" (click)="openResume(s.id, r.uploadedAt)"><app-icon name="view"></app-icon>View</button>
                                 <button type="button" class="btn ghost sm" (click)="fileInput.click()" [disabled]="uploading()"><app-icon name="replace"></app-icon>{{ uploading() ? 'Uploading...' : 'Replace' }}</button>
                                 <button type="button" class="btn danger sm" (click)="removeResume()" [disabled]="uploading()"><app-icon name="delete"></app-icon>Delete</button>
                             </div>
@@ -190,6 +198,7 @@ import { IconComponent } from '../../core/icon.component';
 })
 export class StudentProfileComponent implements OnInit {
     private readonly api = inject(ApiService);
+    private readonly cache = inject(AssetCacheService);
     readonly student = signal<Student | null>(null);
     readonly error = signal('');
     readonly saved = signal(false);
@@ -244,6 +253,12 @@ export class StudentProfileComponent implements OnInit {
             },
             error: (err) => this.error.set(errorText(err)),
         });
+    }
+
+    /** The resume opens from the device cache when it is fresh, the server otherwise. */
+    async openResume(studentId: string, stamp?: string | null): Promise<void> {
+        const href = await this.cache.resumeUrl(studentId, stamp || '');
+        window.open(href || this.api.resumeLink(studentId), '_blank', 'noopener');
     }
 
     resumeHref(): string {

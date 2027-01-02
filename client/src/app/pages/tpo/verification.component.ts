@@ -2,10 +2,11 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { ApiService, errorText } from '../../core/api.service';
 import { Badge } from '../../core/models';
 import { IconComponent } from '../../core/icon.component';
+import { AvatarComponent } from '../../core/avatar.component';
 
 @Component({
     selector: 'app-tpo-verification',
-    imports: [IconComponent],
+    imports: [IconComponent, AvatarComponent],
     template: `
         <div class="page-head">
             <div>
@@ -28,8 +29,13 @@ import { IconComponent } from '../../core/icon.component';
                             @for (badge of pending(); track badge.id) {
                                 <tr>
                                     <td>
-                                        <div class="cell-strong">{{ badge.studentName }}</div>
-                                        <div class="cell-sub">{{ badge.rollNo }} · {{ badge.branch }}</div>
+                                        <div class="inline" style="gap: 8px; align-items: center">
+                                            <app-avatar [name]="badge.studentName || ''" [photo]="badge.photoUrl" [size]="30" />
+                                            <div>
+                                                <div class="cell-strong">{{ badge.studentName }}</div>
+                                                <div class="cell-sub">{{ badge.rollNo }} · {{ badge.branch }}</div>
+                                            </div>
+                                        </div>
                                     </td>
                                     <td><span class="chip accent">{{ badge.skillName }}</span></td>
                                     <td class="cell-sub mono">{{ badge.evidenceUrl || 'No file attached' }}</td>

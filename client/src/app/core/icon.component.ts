@@ -3,9 +3,114 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 /* One inline SVG icon set for the whole app: hand-drawn 24x24 paths, stroked
    with currentColor at 1.75 so an icon takes the colour of the button or nav
    link it sits in. No icon library and no icon font. */
-export type IconName = 'dashboard' | 'students' | 'drives' | 'verification' | 'pipeline' | 'plans' | 'profile' | 'skills' | 'jobboard' | 'applications' | 'applicants' | 'colleges' | 'upload' | 'download' | 'export' | 'add' | 'delete' | 'edit' | 'save' | 'signout' | 'signin' | 'sun' | 'moon' | 'view' | 'open' | 'replace' | 'submit' | 'check' | 'close' | 'arrowright' | 'clock' | 'play' | 'star' | 'ban' | 'refresh' | 'checkcircle' | 'search' | 'bell' | 'menu';
+export type StrokeIconName = 'dashboard' | 'students' | 'drives' | 'verification' | 'pipeline' | 'plans' | 'profile' | 'skills' | 'jobboard' | 'applications' | 'applicants' | 'colleges' | 'upload' | 'download' | 'export' | 'add' | 'delete' | 'edit' | 'save' | 'signout' | 'signin' | 'sun' | 'moon' | 'view' | 'open' | 'replace' | 'submit' | 'check' | 'close' | 'arrowright' | 'arrowup' | 'arrowdown' | 'clock' | 'play' | 'star' | 'ban' | 'refresh' | 'checkcircle' | 'search' | 'bell' | 'menu';
 
-const ICONS: Record<IconName, string[]> = {
+/* The quick-action row on a phone uses a second family: two-tone glyphs drawn on the same
+   24x24 grid, one filled silhouette at a fifth of the ink plus one solid shape, and an
+   optional 2px detail line. Same optical size, same corner radius, same stroke weight
+   wherever a line appears, so the nine of them read as one set rather than nine imports. */
+export type DuoIconName = 'duo-recruiters' | 'duo-pipeline' | 'duo-insights' | 'duo-plans' | 'duo-assistant' | 'duo-coding' | 'duo-job' | 'duo-applications' | 'duo-mentors';
+export type IconName = StrokeIconName | DuoIconName;
+
+type DuoGlyph = { soft?: string[]; solid?: string[]; line?: string[] };
+
+const DUO_ICONS: Record<DuoIconName, DuoGlyph> = {
+    // two people: the back one soft, the front one solid
+    'duo-recruiters': {
+        soft: [
+            'M16.4 5.5a2.7 2.7 0 1 0 0 5.4a2.7 2.7 0 1 0 0-5.4',
+            'M12.6 19.8v-1.4a3.9 3.9 0 0 1 3.9-3.9h1a3.9 3.9 0 0 1 3.9 3.9v1.4z',
+        ],
+        solid: [
+            'M9.2 5.3a3.3 3.3 0 1 0 0 6.6a3.3 3.3 0 1 0 0-6.6',
+            'M2.9 19.8v-1.5a4.4 4.4 0 0 1 4.4-4.4h3.8a4.4 4.4 0 0 1 4.4 4.4v1.5z',
+        ],
+    },
+    // three columns of equal height, the last one soft: a board of stages
+    'duo-pipeline': {
+        solid: [
+            'M5.2 6.6H6.6A1.8 1.8 0 0 1 8.4 8.4V16A1.8 1.8 0 0 1 6.6 17.8H5.2A1.8 1.8 0 0 1 3.4 16V8.4A1.8 1.8 0 0 1 5.2 6.6Z',
+            'M11.3 6.6H12.7A1.8 1.8 0 0 1 14.5 8.4V16A1.8 1.8 0 0 1 12.7 17.8H11.3A1.8 1.8 0 0 1 9.5 16V8.4A1.8 1.8 0 0 1 11.3 6.6Z',
+        ],
+        soft: [
+            'M17.4 6.6H18.8A1.8 1.8 0 0 1 20.6 8.4V16A1.8 1.8 0 0 1 18.8 17.8H17.4A1.8 1.8 0 0 1 15.6 16V8.4A1.8 1.8 0 0 1 17.4 6.6Z',
+        ],
+    },
+    // three bars climbing left to right
+    'duo-insights': {
+        solid: [
+            'M5 13.2H6.6A1.4 1.4 0 0 1 8 14.6V16.4A1.4 1.4 0 0 1 6.6 17.8H5A1.4 1.4 0 0 1 3.6 16.4V14.6A1.4 1.4 0 0 1 5 13.2Z',
+            'M17.4 6.4H19A1.4 1.4 0 0 1 20.4 7.8V16.4A1.4 1.4 0 0 1 19 17.8H17.4A1.4 1.4 0 0 1 16 16.4V7.8A1.4 1.4 0 0 1 17.4 6.4Z',
+        ],
+        soft: [
+            'M11.2 9.6H12.8A1.4 1.4 0 0 1 14.2 11V16.4A1.4 1.4 0 0 1 12.8 17.8H11.2A1.4 1.4 0 0 1 9.8 16.4V11A1.4 1.4 0 0 1 11.2 9.6Z',
+        ],
+    },
+    // a card: soft body, solid stripe and chip
+    'duo-plans': {
+        soft: [
+            'M3.4 8.6A2.4 2.4 0 0 1 5.8 6.2h12.4A2.4 2.4 0 0 1 20.6 8.6v6.8A2.4 2.4 0 0 1 18.2 17.8H5.8A2.4 2.4 0 0 1 3.4 15.4Z',
+        ],
+        line: [
+            'M3.4 10.6h17.2',
+            'M6.6 14.6h3.2',
+        ],
+    },
+    // a big sparkle with a small one: the assistant
+    'duo-assistant': {
+        solid: [
+            'M10.6 3.4c.6 3.6 2.4 5.4 6 6-3.6.6-5.4 2.4-6 6-.6-3.6-2.4-5.4-6-6 3.6-.6 5.4-2.4 6-6z',
+        ],
+        soft: [
+            'M17.6 13.4c.4 2.2 1.5 3.3 3.7 3.7-2.2.4-3.3 1.5-3.7 3.7-.4-2.2-1.5-3.3-3.7-3.7 2.2-.4 3.3-1.5 3.7-3.7z',
+        ],
+    },
+    // a window with angle brackets and a slash
+    'duo-coding': {
+        soft: [
+            'M5 4.6h14A2.2 2.2 0 0 1 21.2 6.8v10.4A2.2 2.2 0 0 1 19 19.4H5A2.2 2.2 0 0 1 2.8 17.2V6.8A2.2 2.2 0 0 1 5 4.6Z',
+        ],
+        line: [
+            'M8.6 9.4 6 12l2.6 2.6',
+            'M15.4 9.4 18 12l-2.6 2.6',
+            'M13.2 8.4 10.8 15.6',
+        ],
+    },
+    // a briefcase: soft body, solid handle, divider and latch
+    'duo-job': {
+        soft: [
+            'M3.6 9.6A2.2 2.2 0 0 1 5.8 7.4h12.4A2.2 2.2 0 0 1 20.4 9.6v7A2.2 2.2 0 0 1 18.2 18.8H5.8A2.2 2.2 0 0 1 3.6 16.6Z',
+        ],
+        line: [
+            'M8.8 7.4V6.2A1.8 1.8 0 0 1 10.6 4.4h2.8A1.8 1.8 0 0 1 15.2 6.2v1.2',
+            'M3.6 12.4h16.8',
+            'M12 11.1v2.6',
+        ],
+    },
+    // a page with three lines
+    'duo-applications': {
+        soft: [
+            'M6.6 4.4A2.2 2.2 0 0 1 8.8 2.2h5.4l4.2 4.2v13.2A2.2 2.2 0 0 1 16.2 21.8H8.8A2.2 2.2 0 0 1 6.6 19.6Z',
+        ],
+        line: [
+            'M9.6 9.4h5.2',
+            'M9.6 13h5.2',
+            'M9.6 16.6h3.2',
+        ],
+    },
+    // a person with a star: mentoring
+    'duo-mentors': {
+        soft: [
+            'M10 11.4a3.7 3.7 0 1 0 0-7.4a3.7 3.7 0 1 0 0 7.4',
+            'M2.8 20.6v-1.2A4.4 4.4 0 0 1 7.2 15h5.6a4.4 4.4 0 0 1 4.4 4.4v1.2z',
+        ],
+        solid: [
+            'M18.6 3.2l1.2 2.5 2.7.4-2 1.9.5 2.7-2.4-1.3-2.4 1.3.5-2.7-2-1.9 2.7-.4z',
+        ],
+    },
+};
+
+const ICONS: Record<StrokeIconName, string[]> = {
     menu: [
         'M4 7h16',
         'M4 12h16',
@@ -174,6 +279,14 @@ const ICONS: Record<IconName, string[]> = {
         'M4.6 12h14.4',
         'M13.6 6.6L19 12l-5.4 5.4',
     ],
+    arrowup: [
+        'M12 19.4V5',
+        'M6.6 10.4L12 5l5.4 5.4',
+    ],
+    arrowdown: [
+        'M12 4.6V19',
+        'M6.6 13.6L12 19l5.4-5.4',
+    ],
     clock: [
         'M12 20.4a8.4 8.4 0 1 0 0-16.8 8.4 8.4 0 0 0 0 16.8',
         'M12 7.6V12l3 1.8',
@@ -205,24 +318,44 @@ const ICONS: Record<IconName, string[]> = {
     selector: 'app-icon',
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
-        <svg class="ico"
-            viewBox="0 0 24 24"
-            width="16"
-            height="16"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.75"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-            focusable="false">
-            @for (d of paths(); track $index) {
-                <path [attr.d]="d" />
-            }
-        </svg>
+        @if (duo(); as glyph) {
+            <svg class="ico ico--duo"
+                viewBox="0 0 24 24"
+                width="16"
+                height="16"
+                aria-hidden="true"
+                focusable="false">
+                @for (d of glyph.soft ?? []; track $index) {
+                    <path [attr.d]="d" fill="currentColor" opacity=".2" />
+                }
+                @for (d of glyph.solid ?? []; track $index) {
+                    <path [attr.d]="d" fill="currentColor" />
+                }
+                @for (d of glyph.line ?? []; track $index) {
+                    <path [attr.d]="d" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                }
+            </svg>
+        } @else {
+            <svg class="ico"
+                viewBox="0 0 24 24"
+                width="16"
+                height="16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.75"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+                focusable="false">
+                @for (d of paths(); track $index) {
+                    <path [attr.d]="d" />
+                }
+            </svg>
+        }
     `,
 })
 export class IconComponent {
     readonly name = input.required<IconName>();
-    readonly paths = computed(() => ICONS[this.name()]);
+    readonly paths = computed(() => ICONS[this.name() as StrokeIconName] ?? []);
+    readonly duo = computed(() => DUO_ICONS[this.name() as DuoIconName] ?? null);
 }

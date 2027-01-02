@@ -3,10 +3,12 @@ import { FormsModule } from '@angular/forms';
 import { ApiService, BulkStudentResult, CgpaQueueRow, errorText } from '../../core/api.service';
 import { Student } from '../../core/models';
 import { IconComponent } from '../../core/icon.component';
+import { AvatarComponent } from '../../core/avatar.component';
+import { AssetCacheService } from '../../core/asset-cache.service';
 
 @Component({
     selector: 'app-tpo-students',
-    imports: [FormsModule, IconComponent],
+    imports: [FormsModule, IconComponent, AvatarComponent],
     template: `
         <div class="page-head">
             <div>
@@ -44,8 +46,13 @@ import { IconComponent } from '../../core/icon.component';
                             @for (row of queue(); track row.id) {
                                 <tr>
                                     <td>
-                                        <div class="cell-strong">{{ row.name }}</div>
-                                        <div class="cell-sub">{{ row.rollNo }} · {{ row.cgpaStatus === 'rejected' ? 'edit requested' : 'waiting for approval' }}</div>
+                                        <div class="inline" style="gap: 8px; align-items: center">
+                                            <app-avatar [name]="row.name || ''" [photo]="row.photoUrl" [size]="30" />
+                                            <div>
+                                                <div class="cell-strong">{{ row.name }}</div>
+                                                <div class="cell-sub">{{ row.rollNo }} · {{ row.cgpaStatus === 'rejected' ? 'edit requested' : 'waiting for approval' }}</div>
+                                            </div>
+                                        </div>
                                     </td>
                                     <td class="cell-sub">{{ row.branch }}</td>
                                     <td class="num">{{ row.cgpa }}</td>
@@ -102,8 +109,13 @@ import { IconComponent } from '../../core/icon.component';
                             @for (s of filtered(); track s.id) {
                                 <tr>
                                     <td>
-                                        <div class="cell-strong">{{ s.name }}</div>
-                                        <div class="cell-sub">{{ s.rollNo }} · {{ s.email }}</div>
+                                        <div class="inline" style="gap: 8px; align-items: center">
+                                            <app-avatar [name]="s.name || ''" [photo]="s.photoUrl" [size]="30" />
+                                            <div>
+                                                <div class="cell-strong">{{ s.name }}</div>
+                                                <div class="cell-sub">{{ s.rollNo }} · {{ s.email }}</div>
+                                            </div>
+                                        </div>
                                     </td>
                                     <td>{{ s.branch }}</td>
                                     <td class="num">{{ s.cgpa }}</td>
@@ -128,7 +140,7 @@ import { IconComponent } from '../../core/icon.component';
                                                 <app-icon [name]="s.profileVerified ? 'checkcircle' : 'check'"></app-icon>{{ s.profileVerified ? 'Verified' : 'Verify' }}
                                             </button>
                                             @if (s.resume) {
-                                                <a class="btn sm ghost" [href]="resumeLink(s.id)" target="_blank" rel="noopener"><app-icon name="view"></app-icon>Resume</a>
+                                                <button type="button" class="btn sm ghost" (click)="openResume(s)"><app-icon name="view"></app-icon>Resume</button>
                                             } @else {
                                                 <span class="cell-sub">No resume</span>
                                             }
@@ -236,9 +248,16 @@ import { IconComponent } from '../../core/icon.component';
 })
 export class TpoStudentsComponent implements OnInit {
     resumeLink(studentId: string): string { return this.api.resumeLink(studentId); }
+
+    /** Cache first: a resume the TPO already opened today does not come down again. */
+    async openResume(s: Student): Promise<void> {
+        const href = await this.cache.resumeUrl(s.id, s.resume?.uploadedAt || '');
+        window.open(href || this.api.resumeLink(s.id), '_blank', 'noopener');
+    }
     marksheetLink(studentId: string): string { return this.api.marksheetLink(studentId); }
 
     private readonly api = inject(ApiService);
+    private readonly cache = inject(AssetCacheService);
 
     // ---------------------------------------------------------- the college adds its own students
     readonly formBranches = ['CSE', 'IT', 'ECE', 'MECH', 'CIVIL', 'DESIGN', 'BCOM', 'BBA'];

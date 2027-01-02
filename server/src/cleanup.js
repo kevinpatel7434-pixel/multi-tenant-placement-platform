@@ -79,6 +79,11 @@ export function sweepUploads({ ttlHours = uploadTtlHours(), now = Date.now(), lo
             if (student.cgpaStatus === 'pending') student.cgpaStatus = 'not_submitted';
         });
     }
+    // A profile photo is an upload like any other: past the TTL it goes, and the
+    // record that pointed at it goes with it so nobody draws a missing file.
+    for (const user of db.users) {
+        consider(user.photo, 'photo', () => { delete user.photo; });
+    }
     for (const tenant of db.tenants) {
         const logo = tenant.settings?.branding?.logo;
         consider(logo, 'logo', () => { tenant.settings.branding.logo = null; });
