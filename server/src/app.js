@@ -17,9 +17,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const clientDir = path.resolve(__dirname, '../../client/dist/client/browser');
 
 /**
- * @param {{ db: import('mongodb').Db, mode: string, uri: string, serveClient?: boolean }} options
+ * @param {{ db: import('mongodb').Db, mode: string, serveClient?: boolean }} options
  */
-export function createApp({ db, mode, uri, serveClient = true }) {
+export function createApp({ db, mode, serveClient = true }) {
     attachPersistence({ resetToSeed: () => resetToSeed(db) });
 
     const app = express();
@@ -48,10 +48,16 @@ export function createApp({ db, mode, uri, serveClient = true }) {
         next();
     });
 
+    // This endpoint is public, so it reports states and never settings: no database URI
+    // or host, no mail address, no SMTP host, no cloud name. Anything here is readable
+    // by anyone who opens the URL.
     app.get('/api/health', (_req, res) => res.json({
-        ok: true, service: 'campus-placement-api', version: '3.2.1', database: mode, uri: uri.replace(/\/\/[^@]*@/, '//***@'),
-        resumes: resumeStorageInfo(),
-        logos: logoStorageInfo(),
+        ok: true,
+        service: 'campus-placement-api',
+        version: '3.2.1',
+        database: mode,
+        resumes: { mode: resumeStorageInfo().mode },
+        logos: { mode: logoStorageInfo().mode },
         notifications: notificationInfo(),
         uploads: uploadInfo(),
     }));

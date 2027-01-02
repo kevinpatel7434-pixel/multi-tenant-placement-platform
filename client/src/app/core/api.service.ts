@@ -304,8 +304,9 @@ export class ApiService {
     deleteCollegeLogo(): Observable<{ tenant: Tenant }> {
         return this.http.delete<{ tenant: Tenant }>(this.base + '/colleges/me/logo');
     }
-    health(): Observable<{ ok: boolean; resumes: { mode: string; cloud: string | null } }> {
-        return this.http.get<{ ok: boolean; resumes: { mode: string; cloud: string | null } }>('/api/health');
+    // The health payload carries modes only; no address, host or cloud name is served.
+    health(): Observable<{ ok: boolean; resumes: { mode: string } }> {
+        return this.http.get<{ ok: boolean; resumes: { mode: string } }>('/api/health');
     }
     publicPlans(): Observable<{ plans: Plan[] }> { return this.get('/public/plans'); }
 

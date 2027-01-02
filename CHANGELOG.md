@@ -2,6 +2,53 @@
 
 One entry per pass. Newest first. Each entry says what changed in the app and what changed in the docs.
 
+## 2027-01-02 (the health endpoint stops naming his accounts)
+
+App
+- `GET /api/health` is public, so it now reports states only. Removed from its payload: the
+  MongoDB connection string and host, the sending mail address (`MAIL_FROM`), the SMTP host, and
+  the Cloudinary cloud name. It still answers with `ok`, `service`, `version`, the database mode,
+  the resume and logo storage mode, the email/WhatsApp/SMS mode and the upload sweep settings, so
+  it stays useful for a demo and for a deploy check.
+- The two upload responses that echoed the same storage settings (resume upload, college logo
+  upload) are trimmed the same way: mode, key shape, accepted types and the size limit, no cloud
+  name and no local folder path.
+- Nothing else on the public surface echoes configuration. Checked `/public/plans`, `/public/jobs`,
+  `/public/tenants`, `/public/colleges`, `/public/mentors`, `/auth/reset-password` and `/logos/:id`
+  with mail and Cloudinary settings filled in: no address, host, cloud name or relay name appears.
+
+Docs
+- README: the API section says what `/api/health` returns and that it never returns the
+  connection string, the sending address, the SMTP host or a cloud name; the notifications section
+  shows the trimmed payload; the troubleshooting row no longer promises the URI.
+- README known limits: notification mail leaves from a personal Gmail address through Brevo's SMTP
+  relay, so a strict spam filter can file it as spam, and a real deployment would send from its own
+  domain with SPF and DKIM.
+
+## 2027-01-02 (the left panel becomes liquid glass)
+
+App
+- The left nav panel is now a glass slab rather than a flat navy column, styled after the
+  liquid-glass reel: a blur with a saturation lift behind it, a lit top and left rim with a
+  shaded bottom and right rim, an inner shadow so it reads as thick rather than tinted, 22px
+  corners, and a specular highlight along the top-left that drifts slowly and follows the
+  pointer a little further on hover.
+- Rows are capsules. Hover is a faint glass pill with its own top highlight, and the current
+  page is a milky, almost opaque pill with dark text, its own inner highlight and a soft halo,
+  so the active item always reads at a glance. Section labels sit on the glass with a small
+  text shadow.
+- Dark mode is a second material, not the light one recoloured: deeper base, cooler rim, a
+  bluer sweep, and a bluer milky active pill.
+- The phone drawer is the same slab with only its page-edge corners squared off, and it is one
+  column now: the panel footer (Assistant, Dark mode, Sign out) sits under the list instead of
+  in a second grid cell beside it. The footer rows are also reset from the browser's default
+  button fill, which had left them washed out on the glass. The bottom tab bar is untouched.
+- Only the panel changed. Header, cards, page background and footer are as they were.
+- Reduced-motion users get the same surface with the sweep held still.
+
+Docs
+- This entry.
+
 ## 2027-01-01 (the footer joins the glass pass)
 
 App

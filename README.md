@@ -277,6 +277,12 @@ All routes are under `/api/v1`. Protected routes need `Authorization: Bearer <to
 `cpp_session` HTTP-only cookie. **The tenant always comes from the session, never from the request
 body or query string.**
 
+`GET /api/health` sits outside `/api/v1` and is public. It reports states, not settings: `ok`,
+`service`, `version`, the database mode (`embedded` or `external`), the resume and logo storage mode
+(`local` or `cloudinary`), the notification mode for email, WhatsApp and SMS (`smtp`/`console`,
+`meta-cloud`/`console`, `twilio`/`console`) and the upload sweep settings. It never returns the
+connection string or database host, the sending address, the SMTP host, or a Cloudinary cloud name.
+
 ### Public
 
 | Method | Endpoint | Purpose |
@@ -482,7 +488,9 @@ These are deliberate for a college project, and each one is a single seam to rep
 - **Sessions.** Held in the server process, so a restart signs everyone out. Fine for a demo, replaced
   by a shared session store in production.
 - **Email.** Real mail is sent when the SMTP settings are filled in (Gmail app password works), and
-  the console fallback keeps the app usable without them. SMS needs a paid provider.
+  the console fallback keeps the app usable without them. SMS needs a paid provider. Notification
+  mail goes out from a personal Gmail address through Brevo's SMTP relay, so a strict spam filter can
+  file it as spam. A real deployment would send from its own domain with SPF and DKIM set up.
 - **Logos.** Display only. Nothing reads a logo back: there is no reverse-image search or
   find-the-college-by-logo matching.
 - **The hosted demo File.** The no-install version is a static build with no server and no database:
@@ -504,7 +512,7 @@ These are deliberate for a college project, and each one is a single seam to rep
 | Port 3000 blocked by the firewall prompt | allow Node on private networks, or run `set PORT=3001 && npm start` (Command Prompt) / `$env:PORT=3001; npm start` (PowerShell) |
 | `MongoServerError: Authentication failed` | the URI in `server/.env` is wrong |
 | Data looks stale after a change to the seed | `npm run db:reset` |
-| The app loads but API calls fail | check `GET /api/health`; it reports the database mode and URI |
+| The app loads but API calls fail | check `GET /api/health`; it reports the database mode |
 
 
 ## 13. Notifications (email and SMS)
@@ -553,12 +561,15 @@ reports the SMTP configuration state:
 
 ```json
 "notifications": {
-  "email": { "mode": "console", "host": null, "from": null,
+  "email": { "mode": "console",
              "note": "SMTP is not configured: messages are written to the server console instead." },
   "sms":   { "mode": "console",
              "note": "SMS needs a provider account (Twilio env vars). Messages are written to the server console instead." }
 }
 ```
+
+Only the mode is reported. The sending address and the SMTP host stay on the server, because this
+endpoint answers anyone who opens the URL.
 
 A mail failure never rolls back the action that caused it: the stage change, offer or badge decision
 is saved first, then the message is sent. A failed send is logged and written to the audit log as

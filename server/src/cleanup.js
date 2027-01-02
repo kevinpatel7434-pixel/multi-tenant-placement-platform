@@ -27,7 +27,6 @@ export function uploadCleanupEnabled() {
 
 export function uploadInfo() {
     return {
-        root: 'server/.uploads',
         ttlHours: uploadTtlHours(),
         cleanup: uploadCleanupEnabled() ? 'on' : 'off',
         seededExempt: true,

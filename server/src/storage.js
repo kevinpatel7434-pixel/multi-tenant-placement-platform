@@ -55,12 +55,12 @@ const apiSecret = () => process.env.CLOUDINARY_API_SECRET || '';
 
 export const resumeMode = () => (cloudName() && apiKey() && apiSecret() ? 'cloudinary' : 'local');
 
+// Reported by the public health endpoint, so it carries the mode and the shape of the
+// key, never the bucket, the cloud name or the folder on disk.
 export function resumeStorageInfo() {
   return {
     mode: resumeMode(),
     path: 'tenantId/resumes/<uuid>',
-    localRoot: resumeMode() === 'local' ? 'server/.uploads' : null,
-    cloud: resumeMode() === 'cloudinary' ? cloudName() : null,
   };
 }
 
@@ -179,8 +179,6 @@ export function logoStorageInfo() {
     return {
         mode: logoMode(),
         path: 'tenantId/logos/<uuid>.<ext>',
-        localRoot: logoMode() === 'local' ? 'server/.uploads' : null,
-        cloud: logoMode() === 'cloudinary' ? cloudName() : null,
         types: Object.keys(LOGO_TYPES),
         limitBytes: LOGO_LIMIT,
     };

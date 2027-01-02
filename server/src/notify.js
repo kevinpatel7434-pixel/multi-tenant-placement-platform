@@ -24,9 +24,9 @@ export const appUrl = () => env('APP_URL') || 'http://localhost:3000';
 export function notificationInfo() {
     return {
         email: {
+            // Mode only. The endpoint that reports this is public, so the sending
+            // address and the SMTP host stay on the server.
             mode: smtpConfigured() ? 'smtp' : 'console',
-            host: smtpConfigured() ? env('SMTP_HOST') : null,
-            from: env('MAIL_FROM') || null,
             note: smtpConfigured()
                 ? 'Mail is sent through SMTP.'
                 : 'SMTP is not configured: messages are written to the server console instead.',
