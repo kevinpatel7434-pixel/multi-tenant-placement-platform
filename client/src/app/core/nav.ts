@@ -41,7 +41,7 @@ export const NAV: Record<Role, NavGroup[]> = {
         { title: 'My placement', items: [
             { label: 'Dashboard', path: '/student', icon: 'dashboard' },
             { label: 'Resume builder', path: '/student/resume-builder', icon: 'edit' },
-            { label: 'Skills & assessments', path: '/student/skills', icon: 'skills' },
+            { label: 'Skills', path: '/student/skills', icon: 'skills' },
             { label: 'Aptitude test', path: '/student/aptitude', icon: 'clock' },
             { label: 'Coding practice', path: '/student/coding', icon: 'play' },
             { label: 'Job board', path: '/student/drives', icon: 'jobboard' },

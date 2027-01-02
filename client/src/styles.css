@@ -73,13 +73,15 @@ button { font-family: inherit; }
 .site-frame > router-outlet { display: none; }
 .site-frame > :not(router-outlet):not(.site-footer) { flex: 1 0 auto; min-width: 0; }
 .site-frame > app-shell { display: flex; min-height: 0; min-width: 0; }
-.site-frame > app-shell .app-shell { width: 100%; min-width: 0; min-height: 100vh; flex: 1 0 auto; }
+.site-frame > app-shell .app-shell { width: 100%; min-width: 0; min-height: 0; flex: 1 0 auto; }
 /* The public footer is part of the glass family: a frosted panel with the same
    translucency, blur and hairline border as the header and the cards, on theme tokens
    so dark mode comes along. It keeps a real gap above it, so the last card never sits
    flush on its top edge the way the old navy slab allowed. */
+/* The footer sits in the same column as the page content: on a page with the
+   sidebar that column starts where main starts, never at the viewport edge. */
 .site-footer {
-  margin: 26px 16px 16px;
+  margin: 26px 16px 16px 16px;
   padding: 26px 28px 16px;
   border: 1px solid color-mix(in srgb, var(--cpp-line) 80%, transparent);
   border-radius: 22px;
@@ -2999,6 +3001,25 @@ body:has(.auth-landing-top)::-webkit-scrollbar,
   55% { transform: rotate(180deg) scale(.9); }
   100% { transform: rotate(180deg) scale(1); }
 }
+/* ------------------------------------------------ email notification switches
+   One master switch and the per-type switches under it. With the master off the
+   rest stay visible but read as unavailable, so nobody wonders where they went. */
+.pref-list { display: flex; flex-direction: column; border: 1px solid var(--cpp-line); border-radius: var(--cpp-radius-sm); overflow: hidden; }
+.pref-row { display: flex; align-items: center; gap: 14px; padding: 12px 14px; background: var(--cpp-surface); cursor: pointer; }
+.pref-row + .pref-row { border-top: 1px solid var(--cpp-line); }
+.pref-row--master { background: var(--cpp-accent-soft); }
+.pref-row--master + .pref-row { border-top: 1px solid var(--cpp-line-strong); }
+.pref-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.pref-name { font-weight: 600; font-size: 14px; color: var(--cpp-ink); }
+.pref-note { font-size: 12px; line-height: 1.45; color: var(--cpp-muted); }
+.pref-row--off { opacity: .42; cursor: not-allowed; }
+.pref-row--off .pref-name { color: var(--cpp-muted); }
+.pref-list.prefs-off .pref-row--master { background: var(--cpp-bg); }
+@media (max-width: 520px) {
+    .pref-row { padding: 11px 12px; gap: 10px; }
+    .pref-note { font-size: 11.5px; }
+}
+
 /* The policy checkbox keeps doing exactly what a checkbox does; it only looks like a switch. */
 .switchline .hit { flex: 0 0 auto; }
 .switchline input[type="checkbox"] {
@@ -4415,6 +4436,8 @@ a.mob-head { text-decoration: none; color: inherit; -webkit-tap-highlight-color:
 .row-sheet { position: fixed; z-index: 95; left: 8px; right: 8px; bottom: 76px; }
 .row-sheet-actions { display: flex; flex-direction: column; gap: 8px; }
 .row-sheet-actions .btn { justify-content: flex-start; }
+.row-sheet-note { margin: -4px 0 0 12px; }
+.row-sheet-actions .btn[disabled] { opacity: .55; }
 @media (max-width: 860px) {
   .table--students .row-actions { display: none; }
   .table--students .row-actions-cell { min-width: 56px; }
@@ -4484,8 +4507,9 @@ a.mob-head { text-decoration: none; color: inherit; -webkit-tap-highlight-color:
   .topbar .brand > span { display: block; white-space: nowrap; min-width: 0; }
   .topbar .brand-sub { display: block; max-width: 214px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .topbar > .chip { flex: 0 0 auto; }
-  /* The pills wrap rather than clip: a cut stage name is worse than a taller bar. */
-  .stage-strip { flex: 1 1 auto; flex-wrap: wrap; row-gap: 6px; min-width: 0; }
+  /* One row at 1320: tighter pills beat a two-row bar that pushes the page down. */
+  .stage-strip { flex: 1 1 auto; flex-wrap: nowrap; gap: 4px; min-width: 0; overflow: hidden; }
+  .stage-pill { padding: 3px 8px; font-size: 12px; gap: 4px; }
   .topbar-right { flex: 0 0 auto; }
   .user-chip { flex: 0 0 auto; }
   .user-chip strong, .user-chip span { white-space: nowrap; }
@@ -4533,3 +4557,61 @@ a.mob-head { text-decoration: none; color: inherit; -webkit-tap-highlight-color:
   .activity-list { display: block; columns: 2; column-gap: 30px; }
   .activity-list > div { break-inside: avoid; margin-bottom: 10px; }
 }
+
+/* Plan cards: four across squeezes the "Switch to <plan>" button until its
+   label is cut, so the row fits as many cards as the width allows. */
+.plans-grid { grid-template-columns: repeat(auto-fit, minmax(272px, 1fr)); }
+@media (max-width: 640px) { .plans-grid { grid-template-columns: 1fr; } }
+
+/* Plan cards: two by two on a desktop row, never one card alone beside a hole. */
+.plans-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 720px) { .plans-grid { grid-template-columns: 1fr; } }
+/* Every feature row is the same two columns: label left, value right-aligned in
+   one column, with a real gap so a long value never runs into its label. */
+.plan-rows { display: grid; gap: 6px; }
+.plan-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 14px; align-items: baseline; }
+.plan-row > span:last-child { text-align: right; overflow-wrap: anywhere; }
+
+/* The last activity column shows the count and one subject, ellipsised, so it
+   never wraps to three lines and never widens the table past its card. */
+.table--activity td:last-child, .table--activity th:last-child { white-space: nowrap; }
+.report-cell { display: flex; align-items: center; gap: 6px; max-width: 126px; }
+.report-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* A two-column grid with an odd number of cards: the last card takes the row
+   instead of sitting alone beside a hole. */
+.g2 > *:last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+/* The rule that closes a ticket thread: one full-width hairline. */
+.rule-line { height: 1px; background: var(--cpp-line); margin: 16px 0 10px; }
+
+/* Footer lines up with the content column, so its logo and first column sit
+   exactly under the page heading instead of against the viewport edge. */
+@media (min-width: 861px) {
+  body:has(.layout) .site-footer { margin-left: 270px; }
+}
+
+/* An empty table cell reads as a designed state, not as a blank hole. */
+.empty { padding: 32px 16px; }
+.empty-state { display: grid; justify-items: center; gap: 8px; padding: 46px 18px; }
+.empty-state app-icon { opacity: .45; }
+.empty-state .cell-strong { font-size: clamp(15.4px, calc(14px + 0.18vw), 17.5px); }
+.empty-state .tiny { max-width: 46ch; }
+
+/* The activity tables carry seven columns: a little less side padding keeps the
+   whole table inside its card at 1320 instead of scrolling the last one off. */
+.table--activity th, .table--activity td { padding-left: 9px; padding-right: 9px; }
+
+/* The pipeline stage counts live in their own row under the header: full width,
+   one line, and never under the bell or the user block. */
+.stage-bar { display: flex; align-items: center; gap: 6px; padding: 0 16px 10px; flex-wrap: wrap; row-gap: 6px; }
+.stage-bar::-webkit-scrollbar { display: none; }
+@media (max-width: 860px) { .stage-bar { padding: 0 12px 8px; } }
+
+/* One status chip per row; the row menu carries verify, temp password and resume. */
+.profile-cell { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+.profile-cell .chip { white-space: nowrap; }
+.row-more { display: inline-flex; }
+
+/* The phone card carries the same single status chip as the row. */
+.s-card-top .chip { flex: 0 0 auto; }

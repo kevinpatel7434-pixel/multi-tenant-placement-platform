@@ -11,7 +11,7 @@ import { api, attachPersistence } from './routes.js';
 import { persistChanged, resetToSeed } from './repo.js';
 import { uploadInfo } from './cleanup.js';
 import { resumeStorageInfo, logoStorageInfo } from './storage.js';
-import { notificationInfo } from './notify.js';
+import { notificationInfo, attachPrefReader } from './notify.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const clientDir = path.resolve(__dirname, '../../client/dist/client/browser');
@@ -40,6 +40,23 @@ export function createApp({ db, mode, serveClient = true }) {
         setUserEmail: (id, email) =>
             db.collection('users').updateOne({ id }, { $set: { email, emailVerified: true } }),
         readUserByIdFresh: (id) => db.collection('users').findOne({ id }),
+        // The college's verify click is a decision, so it is written straight to the
+        // database: a second instance must not answer with the old status.
+        setStudentVerified: (id, profileVerified) =>
+            db.collection('students').updateOne({ id }, { $set: { profileVerified } }),
+        // A person's mail switches are a decision too, so they are written straight
+        // to the database rather than waiting for the end-of-request write-back.
+        setUserEmailPrefs: (id, emailPrefs) =>
+            db.collection('users').updateOne({ id }, { $set: { emailPrefs } }),
+    });
+
+    // Mail asks the database for the recipient's switches, not this instance's copy:
+    // a switch turned off on another instance must be honoured here too.
+    attachPrefReader(async (email, tenantId) => {
+        const safe = String(email).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const byEmail = { email: { $regex: `^${safe}$`, $options: 'i' } };
+        const row = await db.collection('users').findOne(tenantId ? { ...byEmail, tenantId } : byEmail);
+        return row || null;
     });
 
     const app = express();

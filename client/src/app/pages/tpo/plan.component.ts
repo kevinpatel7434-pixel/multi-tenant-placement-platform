@@ -74,7 +74,7 @@ import { BusyDirective } from '../../core/busy.directive';
         </div>
 
         <h2 style="margin-bottom: 12px">Every tier</h2>
-        <div class="grid g4">
+        <div class="grid plans-grid">
             @for (plan of plans(); track plan.id) {
                 <div class="card" [style.border-color]="plan.id === sub()?.planId ? 'var(--cpp-accent)' : null">
                     <div class="card-head">
@@ -88,14 +88,14 @@ import { BusyDirective } from '../../core/busy.directive';
                         </div>
                         <div class="tiny muted" style="margin-bottom: 10px">{{ plan.targetAudience }}</div>
 
-                        <div class="stack" style="gap: 6px">
-                            <div class="inline" style="justify-content: space-between"><span class="tiny muted">Students</span><span class="tiny mono">{{ plan.maxStudents >= 9999 ? 'Unlimited' : 'Up to ' + plan.maxStudents }}</span></div>
-                            <div class="inline" style="justify-content: space-between"><span class="tiny muted">Admin / TPO users</span><span class="tiny mono">{{ plan.maxAdminUsers >= 9999 ? 'Unlimited' : plan.maxAdminUsers }}</span></div>
-                            <div class="inline" style="justify-content: space-between"><span class="tiny muted">Active drives / year</span><span class="tiny mono">{{ plan.maxDrives >= 9999 ? 'Unlimited' : plan.maxDrives }}</span></div>
-                            <div class="inline" style="justify-content: space-between"><span class="tiny muted">Skill verification</span><span class="tiny mono">{{ plan.skillVerification }}</span></div>
-                            <div class="inline" style="justify-content: space-between"><span class="tiny muted">Branding</span><span class="tiny mono">{{ plan.branding }}</span></div>
-                            <div class="inline" style="justify-content: space-between"><span class="tiny muted">Reports</span><span class="tiny mono">{{ plan.reports }}</span></div>
-                            <div class="inline" style="justify-content: space-between"><span class="tiny muted">Billing cycle</span><span class="tiny mono">{{ plan.billingCycle }}</span></div>
+                        <div class="plan-rows">
+                            <div class="plan-row"><span class="tiny muted">Students</span><span class="tiny mono">{{ plan.maxStudents >= 9999 ? 'Unlimited' : 'Up to ' + plan.maxStudents }}</span></div>
+                            <div class="plan-row"><span class="tiny muted">Admin / TPO users</span><span class="tiny mono">{{ plan.maxAdminUsers >= 9999 ? 'Unlimited' : plan.maxAdminUsers }}</span></div>
+                            <div class="plan-row"><span class="tiny muted">Active drives / year</span><span class="tiny mono">{{ plan.maxDrives >= 9999 ? 'Unlimited' : plan.maxDrives }}</span></div>
+                            <div class="plan-row"><span class="tiny muted">Skill verification</span><span class="tiny mono">{{ plan.skillVerification }}</span></div>
+                            <div class="plan-row"><span class="tiny muted">Branding</span><span class="tiny mono">{{ plan.branding }}</span></div>
+                            <div class="plan-row"><span class="tiny muted">Reports</span><span class="tiny mono">{{ plan.reports }}</span></div>
+                            <div class="plan-row"><span class="tiny muted">Billing cycle</span><span class="tiny mono">{{ plan.billingCycle }}</span></div>
                         </div>
 
                         <div style="margin-top: 12px">

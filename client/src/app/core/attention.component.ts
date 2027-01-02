@@ -19,7 +19,7 @@ import { IconComponent } from './icon.component';
             <div class="card attention" style="margin-bottom: 14px">
                 <div class="card-head">
                     <div>
-                        <h2>Attention chahiye</h2>
+                        <h2>Needs attention</h2>
                         <div class="card-title-note">Recruiters and mentors flagged by their own activity. Warn, suspend or block right here.</div>
                     </div>
                     <div class="inline" style="gap: 8px">

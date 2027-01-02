@@ -74,7 +74,10 @@ import { IconComponent } from '../../core/icon.component';
                                     <td><span class="chip" [class.ok]="r.status === 'active'" [class.warn]="r.status === 'suspended'" [class.bad]="r.status === 'blocked'">{{ statusLabel(r.status) }}</span></td>
                                     <td>
                                         @if (r.reports.length) {
-                                            <ul class="flag-list">@for (t of r.reports; track t.id) { <li>{{ t.subject }} <span class="tiny muted">· {{ t.raisedByName }}</span></li> }</ul>
+                                            <div class="report-cell">
+                                                <span class="chip warn">{{ r.reports.length }}</span>
+                                                <span class="cell-sub report-sub" [title]="r.reports[0].subject">{{ r.reports[0].subject }}</span>
+                                            </div>
                                         } @else { <span class="cell-sub">None</span> }
                                     </td>
                                 </tr>

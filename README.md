@@ -379,6 +379,12 @@ connection string or database host, the sending address, the SMTP host, or a Clo
 
 ### Any signed-in user
 
+| Method | Path | What |
+| --- | --- | --- |
+| GET | `/api/v1/me/email-preferences` | This account's mail switches, read back from the database |
+| PATCH | `/api/v1/me/email-preferences` | Change any subset of them |
+
+
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
 | GET | `/auth/me` | Session, tenant and subscription |
@@ -399,6 +405,13 @@ connection string or database host, the sending address, the SMTP host, or a Clo
 | POST | `/tenants/:id/subscription` | Activate a plan (simulated payment) |
 | POST | `/admin/reset` | Restore the demo seed in the database |
 | GET | `/plans` | Plans and subscriptions |
+
+### Mail
+
+| Method | Path | Who | What |
+| --- | --- | --- | --- |
+| GET | `/api/v1/mail/status` | TPO, Super Admin | Opens a real SMTP connection, logs in, sends nothing |
+| POST | `/api/v1/mail/test` | TPO, Super Admin | Sends one test message and returns the mail server's answer |
 
 ### TPO / College Admin
 
@@ -613,35 +626,80 @@ link back to the app. There is no HTML template and no marketing styling.
 
 ### Configuration
 
-Fill these in `server/.env` (see `server/.env.example`):
+Every mail the app sends - one-time codes, password reset links and all notifications - leaves
+through one helper (`server/src/notify.js`, `sendEmail`). It reads five environment variables and
+nothing else. No address or password is written in the code.
+
+Brevo (free plan is enough for a demo, 300 mails a day) is the recommended provider. Create an
+account, verify a sender address or your domain, then open **SMTP & API -> SMTP**:
 
 ```
-SMTP_HOST=smtp.gmail.com
+SMTP_HOST=smtp-relay.brevo.com
 SMTP_PORT=587
-SMTP_USER=you@gmail.com
-SMTP_PASS=your-app-password
-MAIL_FROM=Campus Placement <no-reply@example.com>
-APP_URL=http://localhost:3000
+SMTP_USER=your-brevo-login@example.com      # the SMTP login shown on that page
+SMTP_PASS=xsmtpsib-...                      # the SMTP key, not your Brevo password
+MAIL_FROM=Campus Placement <no-reply@yourdomain.com>
+APP_URL=https://your-app.vercel.app
 ```
 
-The local Node server loads `server/.env` at startup. Restart it after changing these values.
-Hosted deployments should set the same values in their environment configuration.
+`MAIL_FROM` must be the address or domain you verified in Brevo, otherwise the relay answers
+`550 Sender not verified`. Port 587 uses STARTTLS and is the default; port 465 switches to
+implicit TLS on its own. Gmail works too: turn on 2-step verification, create an **App password**
+under Google Account -> Security -> App passwords, and use that as `SMTP_PASS`.
 
-A Gmail account works: turn on 2-step verification, then create an **App password** under Google
-Account -> Security -> App passwords and use that as `SMTP_PASS`. Your normal Gmail password will
-be rejected.
+Where the values live: `server/.env` for the local Node server (loaded at startup, restart after a
+change), and the project's **Environment Variables** on Vercel. On Vercel they must be set for all
+environments you use, then redeploy, because the values are read at request time.
+
+Optional settings, all with working defaults: `SMTP_SECURE=true|false` (forced by port 465),
+`SMTP_REQUIRE_TLS` (on by default for port 587), `SMTP_TIMEOUT_MS` (15000) and
+`SMTP_TLS_REJECT_UNAUTHORIZED` - the last one exists only for a local test catcher with a
+self-signed certificate and must never be `false` in production.
+
+Nothing crashes when these are missing. The server starts, the app works, and mail reports the
+truth instead of pretending: a message that cannot be sent is logged as **not sent** and the API
+answer says so.
+
+### Proving delivery works
+
+Three ways, in order of how much they prove:
+
+```
+cd server
+npm run mail:test -- you@example.com
+```
+
+The script prints the settings it is using (password hidden), opens a real connection and logs in,
+then sends one message and prints the mail server's answer and the message id. It exits `0` only
+when the message was accepted, and `1` with the reason when it was not.
+
+`GET /api/v1/mail/status` (college admin or super admin) opens a real connection and
+authenticates without sending anything:
+
+```json
+{ "configured": true, "reachable": true, "error": null,
+  "config": { "host": "smtp-relay.brevo.com", "port": 587, "secure": false,
+              "requireTls": true, "user": "ke***@example.com",
+              "from": "Campus Placement <no-reply@yourdomain.com>", "missing": [] } }
+```
+
+`POST /api/v1/mail/test` with `{ "to": "you@example.com" }` sends a real test message through the
+same helper the app uses and returns `sent`, `messageId`, `serverResponse` and `error`; it answers
+`502` when the message did not go out. Every OTP, reset link and notification travels the same
+path, so a passing test covers all of them.
 
 ### Without configuration
 
-Non-critical notifications are printed to the server console when SMTP settings are incomplete or
-`nodemailer` is unavailable. OTP delivery is stricter: it returns an error instead of pretending
-the code was emailed, and college registration is rolled back if delivery fails. `GET /api/health`
-reports the SMTP configuration state:
+With any of the five variables missing, nothing is delivered. Every attempt is logged as not sent,
+with the names of the variables that are still empty, and the message itself is printed to the
+server console as a preview that says it was not delivered. The API never reports a success it did
+not have: OTP requests answer `503 EMAIL_NOT_CONFIGURED`, the test route answers `502`, and college
+registration is rolled back if delivery fails. `GET /api/health` reports the state:
 
 ```json
 "notifications": {
   "email": { "mode": "console",
-             "note": "SMTP is not configured: messages are written to the server console instead." },
+             "note": "SMTP is not configured: no email is delivered. Messages are only written to the server console." },
   "sms":   { "mode": "console",
              "note": "SMS needs a provider account (Twilio env vars). Messages are written to the server console instead." }
 }
@@ -653,6 +711,36 @@ endpoint answers anyone who opens the URL.
 A mail failure never rolls back the action that caused it: the stage change, offer or badge decision
 is saved first, then the message is sent. A failed send is logged and written to the audit log as
 `notification.email_failed` (or `notification.sms_failed`).
+
+### What each person chooses to receive
+
+Every account carries its own mail switches, on **Profile -> Email notifications** for all five
+roles. One master switch, and under it the four kinds of notification:
+
+| Switch | Covers | Default |
+| --- | --- | --- |
+| Email notifications (master) | everything below | on |
+| Application updates | stage change, new application, shortlist, rejection | on |
+| Interviews | a round is scheduled, moved or cancelled | on |
+| Offers | an offer is extended, accepted or declined | on |
+| Security alerts | a temporary password was issued, your password was changed | on |
+| Account and college updates | an account is approved or declined, a new drive is posted, a badge decision, a mentor session | on |
+
+Those five cover every mail the app sends as a notification, so nothing falls outside them.
+
+The bell inside the app is not affected: it keeps every notification whatever these say. Only the
+email copy stops, and the server log says so (`not sent: "applicationUpdates" is off for this
+account`). Two things never obey the switches, because they are how someone gets back into their
+account: **one-time codes and password reset links always go**.
+
+The choice is stored on the user row (`emailPrefs`) and written straight to the database, so it
+survives a reload, a restart and a second server instance. Mail asks the database for the
+recipient's switches before every send.
+
+```
+GET   /api/v1/me/email-preferences   -> { preferences, defaults, labels, editable }
+PATCH /api/v1/me/email-preferences   { "master": false }  (any subset of the switches)
+```
 
 ### One-time codes by email (verification, password reset, sign-in)
 
@@ -697,7 +785,7 @@ when `NODE_ENV` is `development` or `test` and must never be enabled in producti
 registration emails, configure SMTP instead.
 
 The same settings work for any SMTP provider; Gmail is just the one that needs no signup. For
-another provider, put its host, port and credentials in the same four variables. Two common
+another provider, put its host, port and credentials in the same five variables. Two common
 alternatives: Outlook/Microsoft 365 (`smtp.office365.com`, port 587, your mailbox and an app
 password) and Brevo (`smtp-relay.brevo.com`, port 587, your login and an SMTP key). Whatever the
 provider, `MAIL_FROM` should be an address that provider lets you send as.

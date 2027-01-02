@@ -94,6 +94,18 @@ export interface User {
     photoUrl?: string | null;
     /** Signed in with a college's temporary password: only setting a new one is allowed. */
     mustSetPassword?: boolean;
+    /** Which notifications this account wants by mail. */
+    emailPrefs?: EmailPrefs;
+}
+
+/** Which notifications this person wants emailed. The bell in the app is separate. */
+export interface EmailPrefs {
+    master: boolean;
+    applicationUpdates: boolean;
+    interview: boolean;
+    offer: boolean;
+    securityAlerts: boolean;
+    accountUpdates: boolean;
 }
 
 export interface Session {

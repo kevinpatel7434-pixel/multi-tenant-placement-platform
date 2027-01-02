@@ -40,10 +40,7 @@ export interface AppNotification {
 }
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import {
-    AdminOverview, Analytics, Application, Assessment, AuditLog, Badge, Drive, Plan, RecruiterOverview,
-    Session, Skill, Student, Subscription, Tenant, TenantUsage, User,
-} from './models';
+import { AdminOverview, Analytics, Application, Assessment, AuditLog, Badge, Drive, Plan, RecruiterOverview, Session, Skill, Student, Subscription, Tenant, TenantUsage, User, EmailPrefs } from './models';
 
 export interface ApiError {
     error?: string;
@@ -505,6 +502,14 @@ export class ApiService {
     // account: the same section on every role's profile page
     /** The signed-in user's own name. The email address is the sign-in identity and stays fixed. */
     updateAccountName(name: string): Observable<{ user: User }> { return this.patch('/auth/profile', { name }); }
+
+    /** The mail switches, read back from the database rather than from the session. */
+    getEmailPreferences(): Observable<{ preferences: EmailPrefs; defaults: EmailPrefs; labels: Record<string, string>; editable: string[] }> {
+        return this.get('/me/email-preferences');
+    }
+    saveEmailPreferences(patch: Partial<EmailPrefs>): Observable<{ preferences: EmailPrefs; message?: string }> {
+        return this.patch('/me/email-preferences', patch);
+    }
     changePassword(body: { currentPassword: string; newPassword: string }): Observable<{ ok: boolean; message: string; sessionsRevoked: number }> {
         return this.patch('/auth/password', body);
     }

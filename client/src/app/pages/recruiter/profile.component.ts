@@ -1,6 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AccountCardComponent } from '../../core/account-card.component';
+import { EmailPrefsCardComponent } from '../../core/email-prefs.component';
 import { ApiService, RecruiterCompany, errorText } from '../../core/api.service';
 
 /**
@@ -9,7 +10,7 @@ import { ApiService, RecruiterCompany, errorText } from '../../core/api.service'
  */
 @Component({
     selector: 'app-recruiter-profile',
-    imports: [FormsModule, AccountCardComponent],
+    imports: [FormsModule, AccountCardComponent, EmailPrefsCardComponent],
     template: `
         <div class="page-head">
             <div>
@@ -63,6 +64,7 @@ import { ApiService, RecruiterCompany, errorText } from '../../core/api.service'
         </div>
 
         <app-account-card />
+            <app-email-prefs />
     `,
 })
 export class RecruiterProfileComponent implements OnInit {

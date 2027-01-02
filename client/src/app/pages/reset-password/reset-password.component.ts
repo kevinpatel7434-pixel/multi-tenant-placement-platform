@@ -169,7 +169,7 @@ export class ResetPasswordComponent implements OnInit {
     private plainError(err: any): string {
         const code = err?.error?.code;
         if (code === 'EMAIL_NOT_CONFIGURED') {
-            return 'This computer is not set up to send email yet. Add the mail settings to server/.env (SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM) and try again.';
+            return 'This server is not set up to send email yet. Add the mail settings (SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM) to server/.env locally, or to the Environment Variables of the Vercel project, and try again.';
         }
         if (code === 'EMAIL_SEND_FAILED') return 'The mail server did not accept the message. Check the SMTP settings and try again.';
         const message = errorText(err);

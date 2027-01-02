@@ -75,7 +75,7 @@ import { SkeletonComponent } from '../../core/skeleton.component';
                     <div>
                         <h2>{{ t.subject }}</h2>
                         <div class="card-title-note">
-                            {{ t.categoryLabel }} · raised by {{ t.raisedByName }} · {{ when(t.createdAt) }}
+                            raised by {{ t.raisedByName }} · {{ when(t.createdAt) }}
                             @if (t.aboutLabel) { · about {{ t.aboutLabel }} }
                         </div>
                     </div>
@@ -117,7 +117,7 @@ import { SkeletonComponent } from '../../core/skeleton.component';
                         <div class="notice ok" style="margin-top: 12px">This request is resolved{{ t.resolvedBy ? ' by ' + t.resolvedBy : '' }}. Raise a new one if it is still a problem.</div>
                     }
 
-                    <div class="divider">history</div>
+                    <div class="rule-line" aria-hidden="true"></div>
                     <ul class="event-log">
                         @for (e of t.events; track e.id) {
                             <li><span class="tiny muted">{{ when(e.at) }}</span> · <strong>{{ e.actorName }}</strong> {{ eventText(e.action, e.note) }}</li>
@@ -172,7 +172,7 @@ import { SkeletonComponent } from '../../core/skeleton.component';
                                         <td><span class="chip" [class.warn]="t.status === 'open'" [class.accent]="t.status === 'in_progress'" [class.ok]="t.status === 'resolved'">{{ statusLabel(t.status) }}</span></td>
                                     </tr>
                                 } @empty {
-                                    <tr><td colspan="4">@if (loading()) { <app-skeleton kind="rows" [count]="4" /> } @else { <div class="empty">No requests here yet.</div> }</td></tr>
+                                    <tr><td colspan="4">@if (loading()) { <app-skeleton kind="rows" [count]="4" /> } @else { <div class="empty empty-state"><app-icon name="help"></app-icon><div class="cell-strong">No requests yet</div><div class="tiny muted">Anything you raise with your placement cell or the platform appears here, with the reply on it.</div></div> }</td></tr>
                                 }
                             </tbody>
                         </table>

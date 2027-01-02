@@ -72,17 +72,6 @@ const QUICK_FALLBACK_TINT = '#3b53c9';
                     {{ navOpen() ? 'Close menu' : 'Menu' }}
                 </button>
 
-                @if (stages().length) {
-                    <div class="stage-strip" aria-label="Pipeline stage counts">
-                        @for (row of stages(); track row.stage) {
-                            <button type="button" class="stage-pill" [class]="'stage-pill tone-' + row.tone"
-                                [attr.aria-pressed]="stageOpen() === row.stage" (click)="openStage(row.stage)">
-                                <span class="stage-name">{{ row.label }}</span>
-                                <span class="stage-count">{{ row.count }}</span>
-                            </button>
-                        }
-                    </div>
-                }
 
                 <div class="topbar-right">
                     @if (readOnly()) {
@@ -163,6 +152,19 @@ const QUICK_FALLBACK_TINT = '#3b53c9';
                     </button>
                 </div>
             </header>
+
+            @if (stages().length) {
+                <div class="stage-strip stage-bar" aria-label="Pipeline stage counts">
+                    @for (row of stages(); track row.stage) {
+                        <button type="button" class="stage-pill" [class]="'stage-pill tone-' + row.tone"
+                            [attr.aria-pressed]="stageOpen() === row.stage" (click)="openStage(row.stage)">
+                            <span class="stage-name">{{ row.label }}</span>
+                            <span class="stage-count">{{ row.count }}</span>
+                        </button>
+                    }
+                </div>
+                }
+
 
             <div class="mob-quick" aria-label="Quick actions">
                 @for (quick of mobileShortcuts(); track quick.path) {

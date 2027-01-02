@@ -72,6 +72,7 @@ import { PhotoUploadComponent } from './photo-upload.component';
                 <button type="button" class="btn" [disabled]="savingPassword()" (click)="changePassword()">
                     {{ savingPassword() ? 'Changing...' : 'Change password' }}
                 </button>
+
             </div>
         </div>
     `,

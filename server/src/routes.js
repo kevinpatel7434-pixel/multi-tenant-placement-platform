@@ -17,7 +17,7 @@ import {
   COMMISSION_PCT, GRACE_MINUTES, CANCEL_WINDOW_MINUTES, bookingCard, cancelBooking, createBooking,
   joinBooking, mentorCard, settleDue, split,
 } from './mentoring.js';
-import { sendEmail, sendSms, smtpConfigured, smsConfigured, appUrl, notificationInfo } from './notify.js';
+import { sendEmail, sendSms, smtpConfigured, smsConfigured, appUrl, notificationInfo, mailConfig, verifyMailer, sendTestMail, normalizeEmailPrefs, EMAIL_PREF_KEYS, EMAIL_PREF_GROUPS, EMAIL_PREF_LABELS, DEFAULT_EMAIL_PREFS } from './notify.js';
 import { OTP_PURPOSES, issueOtp, consumeOtp, deliverOtp, auditOtp } from './otp.js';
 import { aptitudeRoutes } from './aptitude.js';
 import { answerQuestion } from './assistant.js';
@@ -121,6 +121,38 @@ function requireActivePlan(req, res, next) {
   next();
 }
 
+// ---------------------------------------------------------------------- mail
+// Is real mail delivery wired up, and does it actually work? The status route
+// opens a real connection and authenticates; it never sends. The test route sends
+// one message through the same helper every OTP and notification uses, and
+// returns what the mail server said - a failure is reported as a failure.
+api.get('/mail/status', authenticate, requireRole('tpo', 'super_admin'), async (_req, res) => {
+  const check = await verifyMailer();
+  res.json({
+    configured: check.configured,
+    reachable: check.ok,
+    error: check.error,
+    config: check.config,
+  });
+});
+
+api.post('/mail/test', authenticate, requireRole('tpo', 'super_admin'), async (req, res) => {
+  const to = String(req.body?.to || req.user?.email || '').trim();
+  if (!to || !to.includes('@')) return res.status(400).json({ error: 'A recipient email address is required.' });
+  const result = await sendTestMail({ to, requestedBy: req.user?.email || null });
+  const payload = {
+    sent: Boolean(result.sent),
+    mode: result.mode,
+    to: result.to,
+    subject: result.subject,
+    messageId: result.messageId || null,
+    serverResponse: result.response || null,
+    error: result.error || null,
+    config: result.config,
+  };
+  return res.status(result.sent ? 200 : 502).json(payload);
+});
+
 // General aptitude tests and coding practice (Module B).
 aptitudeRoutes(api, { authenticate, requireRole, requireActivePlan });
 
@@ -131,7 +163,7 @@ const publicTenant = (t) => ({
 });
 // photoUrl is this API's own path for the bytes; the stored asset (provider, public
 // id, any provider URL) never leaves the server.
-const publicUser = (u) => ({ id: u.id, role: u.role, email: u.email, name: u.name, tenantId: u.tenantId, companyId: u.companyId || null, photoUrl: photoHref(u), mustSetPassword: Boolean(u.mustSetPassword) });
+const publicUser = (u) => ({ id: u.id, role: u.role, email: u.email, name: u.name, tenantId: u.tenantId, companyId: u.companyId || null, photoUrl: photoHref(u), mustSetPassword: Boolean(u.mustSetPassword), emailPrefs: normalizeEmailPrefs(u.emailPrefs) });
 const planOf = (tenantId) => {
   const sub = db.subscriptions.find((s) => s.tenantId === tenantId && ['active', 'trial'].includes(s.status)) || db.subscriptions.find((s) => s.tenantId === tenantId);
   return sub ? { ...sub, plan: findPlan(sub.planId) } : null;
@@ -439,6 +471,43 @@ api.post('/assistant/ask', authenticate, (req, res) => {
   res.json(answerQuestion(question, { user: req.user, tenantId: req.tenantId }));
 });
 
+// ------------------------------------------------------- email preferences
+// Which notifications reach this person by mail. The bell in the app is not
+// affected: it keeps every notification whatever is set here. One-time codes and
+// password reset links are not notifications and never obey these switches.
+api.get('/me/email-preferences', authenticate, async (req, res) => {
+  let user = req.user;
+  // Read the row back from the database, so a switch flipped on another instance
+  // is what this page shows.
+  if (persistence?.readUserByIdFresh) {
+    try { user = (await persistence.readUserByIdFresh(req.user.id)) || user; } catch { /* keep the working copy */ }
+  }
+  res.json({
+    preferences: normalizeEmailPrefs(user.emailPrefs),
+    defaults: DEFAULT_EMAIL_PREFS,
+    labels: EMAIL_PREF_LABELS,
+    editable: EMAIL_PREF_GROUPS,
+  });
+});
+
+api.patch('/me/email-preferences', authenticate, async (req, res) => {
+  const current = normalizeEmailPrefs(req.user.emailPrefs);
+  const next = { ...current };
+  for (const key of EMAIL_PREF_KEYS) {
+    if (typeof req.body?.[key] === 'boolean') next[key] = req.body[key];
+  }
+  req.user.emailPrefs = next;
+  const row = db.users.find((u) => u.id === req.user.id);
+  if (row) row.emailPrefs = next;
+  // A switch is a decision: write it straight to the database so every instance
+  // and every reload answers with the same choice.
+  if (persistence?.setUserEmailPrefs) {
+    try { await persistence.setUserEmailPrefs(req.user.id, next); } catch { /* the working copy is still updated */ }
+  }
+  audit({ tenantId: req.tenantId, actorUserId: req.user.id, action: 'account.email_preferences', entityType: 'user', entityId: req.user.id, metadata: { ...next } });
+  res.json({ preferences: next, message: 'Saved. This is what mail will follow from now on.' });
+});
+
 // ---------------------------------------------------------------- notifications
 // Every notification is fired without awaiting it: a dead SMTP server must never
 // stop a stage change, an offer or a badge decision from being saved.
@@ -454,17 +523,17 @@ const driveLine = (application) => {
   return `${drive?.roleTitle || 'the drive'} at ${company?.name || 'the company'}`;
 };
 
-function mailStudent(application, subject, body, event) {
+function mailStudent(application, subject, body, event, category = null) {
   const { user } = contactOf(application);
   if (!user) return;
-  sendEmail({ to: user.email, subject, text: body, tenantId: application.tenantId, actorUserId: null, event }).catch(() => {});
+  sendEmail({ to: user.email, subject, text: body, category, tenantId: application.tenantId, actorUserId: null, event }).catch(() => {});
 }
 
 /** Mails one user by id. Every notification in this file goes through a helper like this. */
-function mailUser(userId, subject, body, event, tenantId = null) {
+function mailUser(userId, subject, body, event, tenantId = null, category = null) {
   const user = userId ? findUser(userId) : null;
   if (!user || !user.email) return;
-  sendEmail({ to: user.email, subject, text: body, tenantId: tenantId || user.tenantId, actorUserId: null, event }).catch(() => {});
+  sendEmail({ to: user.email, subject, text: body, category, tenantId: tenantId || user.tenantId, actorUserId: null, event }).catch(() => {});
 }
 
 /** A stored asset whose file is gone reads as no asset, so the page offers a fresh upload. */
@@ -594,10 +663,10 @@ function notifyUser(userId, { title, body = '', kind = 'info', link = '', tenant
 }
 
 /** Mails every placement officer of a college. */
-function mailTenantTpos(tenantId, subject, body, event) {
+function mailTenantTpos(tenantId, subject, body, event, category = null) {
   for (const tpo of db.users.filter((u) => u.tenantId === tenantId && u.role === 'tpo')) {
     if (!tpo.email) continue;
-    sendEmail({ to: tpo.email, subject, text: body, tenantId, actorUserId: null, event }).catch(() => {});
+    sendEmail({ to: tpo.email, subject, text: body, category, tenantId, actorUserId: null, event }).catch(() => {});
   }
 }
 
@@ -618,7 +687,7 @@ function notifyDrivePosted(drive, tenantId) {
       '',
       'You are getting this because you opted in to placement at your college.',
     ].join('\n');
-    sendEmail({ to: user.email, subject: `New drive: ${line}`, text: body, tenantId, actorUserId: null, event: 'drive.posted.student' }).catch(() => {});
+    sendEmail({ to: user.email, subject: `New drive: ${line}`, text: body, category: 'accountUpdates', tenantId, actorUserId: null, event: 'drive.posted.student' }).catch(() => {});
     notifyUser(user.id, { title: `New drive: ${line}`, body: `CTC ${drive.ctc} LPA. Applications close ${String(drive.deadline).slice(0, 10)}.`, kind: 'drive', link: '/student/drives', tenantId });
   }
   const tpos = db.users.filter((u) => u.tenantId === tenantId && u.role === 'tpo');
@@ -631,7 +700,7 @@ function notifyDrivePosted(drive, tenantId) {
       '',
       `Open the drive: ${appLink()}/tpo/drives`,
     ].join('\n');
-    sendEmail({ to: tpo.email, subject: `Drive posted: ${line}`, text: body, tenantId, actorUserId: null, event: 'drive.posted.tpo' }).catch(() => {});
+    sendEmail({ to: tpo.email, subject: `Drive posted: ${line}`, text: body, category: 'accountUpdates', tenantId, actorUserId: null, event: 'drive.posted.tpo' }).catch(() => {});
     notifyUser(tpo.id, { title: `Drive posted: ${line}`, body: `${company?.name || 'A company'} is hiring at ${tenant?.name || 'your college'}.`, kind: 'drive', link: '/tpo/drives', tenantId });
   }
 }
@@ -643,11 +712,11 @@ function notifyStageChange(application, from, to) {
     '',
     `Open the app: ${appUrl()}/student/applications`,
   ].join('\n');
-  mailStudent(application, `Application update: ${label}`, body, 'application.stage_changed');
+  mailStudent(application, `Application update: ${label}`, body, 'application.stage_changed', 'applicationUpdates');
   notifyUser(contactOf(application).user?.id, { title: `Application update: ${label}`, body: `${driveLine(application)} moved to ${label}.`, kind: 'application', link: '/student/applications', tenantId: application.tenantId });
   if (to === 'offer_extended') {
     const ctc = application.offer?.ctc ? ` The offer is ${application.offer.ctc} LPA.` : '';
-    mailStudent(application, `Offer extended: ${driveLine(application)}`, `An offer has been extended for ${driveLine(application)}.${ctc}\n\nRespond in the app: ${appUrl()}/student/applications`, 'offer.extended');
+    mailStudent(application, `Offer extended: ${driveLine(application)}`, `An offer has been extended for ${driveLine(application)}.${ctc}\n\nRespond in the app: ${appUrl()}/student/applications`, 'offer.extended', 'offer');
   }
 }
 
@@ -660,7 +729,7 @@ function notifyRoundScheduled(application, round) {
     '',
     `Open the app: ${appUrl()}/student/applications`,
   ].join('\n');
-  mailStudent(application, `Interview scheduled: ${driveLine(application)}`, body, 'round.scheduled');
+  mailStudent(application, `Interview scheduled: ${driveLine(application)}`, body, 'round.scheduled', 'interview');
   notifyUser(contactOf(application).user?.id, { title: `Interview scheduled`, body: `${driveLine(application)}: ${STAGE_LABELS[round.stageName] || round.stageName} on ${when}.`, kind: 'interview', link: '/student/applications', tenantId: application.tenantId });
 }
 
@@ -674,7 +743,7 @@ function notifyOfferResponse(application, accepted) {
     '',
     `Open the app: ${appUrl()}/recruiter/pipeline`,
   ].join('\n');
-  sendEmail({ to: recruiter.email, subject: `Offer ${accepted ? 'accepted' : 'declined'}: ${driveLine(application)}`, text: body, tenantId: application.tenantId, event: accepted ? 'offer.accepted' : 'offer.declined' }).catch(() => {});
+  sendEmail({ to: recruiter.email, subject: `Offer ${accepted ? 'accepted' : 'declined'}: ${driveLine(application)}`, text: body, category: 'offer', tenantId: application.tenantId, event: accepted ? 'offer.accepted' : 'offer.declined' }).catch(() => {});
   notifyUser(recruiter.id, { title: `Offer ${accepted ? 'accepted' : 'declined'}`, body: `${studentUser?.name || 'A candidate'} ${accepted ? 'accepted' : 'declined'} the offer for ${driveLine(application)}.`, kind: 'offer', link: '/recruiter/pipeline', tenantId: application.tenantId });
 }
 
@@ -689,7 +758,7 @@ function notifyBadge(row, status) {
     '',
     `Open the app: ${appUrl()}/student/skills`,
   ].filter(Boolean).join('\n');
-  sendEmail({ to: user.email, subject: `Badge ${status}: ${skill?.name || 'skill'}`, text: body, tenantId: row.tenantId, event: `skill.${status}` }).catch(() => {});
+  sendEmail({ to: user.email, subject: `Badge ${status}: ${skill?.name || 'skill'}`, text: body, category: 'accountUpdates', tenantId: row.tenantId, event: `skill.${status}` }).catch(() => {});
 }
 
 // ---------------------------------------------------------------- temporary passwords
@@ -721,6 +790,14 @@ api.post('/students/:id/temp-password', authenticate, requireRole('tpo', 'super_
   };
   db.tempPasswords.push(row);
   audit({ tenantId: student.tenantId, actorUserId: req.user.id, action: 'student.temp_password', entityType: 'student', entityId: student.id, metadata: { expiresInSeconds: 300 } });
+  // A security alert, not a notification: the password itself is never emailed.
+  mailUser(user.id, 'A temporary password was issued for your account', [
+    `${req.user.name || 'Your placement cell'} issued a temporary password for your Campus Placement account.`,
+    '',
+    'Sign in with it and set your own password straight away. It works once and dies in five minutes.',
+    '',
+    `Sign in: ${appUrl()}/login`,
+  ].join('\n'), 'auth.temp_password_issued', student.tenantId, 'securityAlerts');
   res.status(201).json({
     id: row.id, password, expiresAt: new Date(row.expiresAt).toISOString(), expiresInSeconds: 300,
     studentName: user.name, studentEmail: user.email,
@@ -740,6 +817,11 @@ api.post('/auth/set-password', authenticate, async (req, res) => {
   if (persistence?.setUserPassword) { try { await persistence.setUserPassword(user.id, hash); } catch { /* the working copy is still updated */ } }
   if (persistence?.setPasswordGate) { try { await persistence.setPasswordGate(user.id, false); } catch { /* the working copy is still updated */ } }
   audit({ tenantId: user.tenantId, actorUserId: user.id, action: 'auth.password_set', entityType: 'user', entityId: user.id, metadata: { from: 'temp_password' } });
+  mailUser(user.id, 'Your Campus Placement password was changed', [
+    'The password on your Campus Placement account was just changed.',
+    '',
+    `If it was you, nothing else is needed. If it was not, reset it now: ${appUrl()}/reset-password`,
+  ].join('\n'), 'auth.password_changed', user.tenantId, 'securityAlerts');
   res.json({ ok: true, message: 'Password set. Use it the next time you sign in.', user: publicUser(user) });
 });
 
@@ -839,6 +921,11 @@ api.post('/auth/reset-password', async (req, res) => {
   // And every session: a password change signs the account out everywhere.
   for (const [sessionToken, session] of db.sessions) if (session.userId === user.id) db.sessions.delete(sessionToken);
   audit({ tenantId: user.tenantId, actorUserId: user.id, action: 'auth.password_reset', entityType: 'user', entityId: user.id, metadata: { sessionsRevoked: true } });
+  mailUser(user.id, 'Your Campus Placement password was changed', [
+    'The password on your Campus Placement account was just changed, and every other session was signed out.',
+    '',
+    `If it was not you, reset it again now: ${appUrl()}/reset-password`,
+  ].join('\n'), 'auth.password_changed', user.tenantId, 'securityAlerts');
   res.json({ ok: true, message: 'Password updated. Sign in with the new password.' });
 });
 
@@ -874,7 +961,7 @@ api.post('/auth/otp/request', async (req, res) => {
   const out = await deliverOtp({ purpose, email, code, tenantId: accounts[0]?.tenantId || null });
   if (out.delivery === 'unconfigured') {
     return res.status(503).json({
-      error: 'This server cannot send email yet: no SMTP settings are configured. Add the mail settings to server/.env (README section 6) and try again.',
+      error: 'This server cannot send email yet: no SMTP settings are configured. Set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS and MAIL_FROM (server/.env locally, Environment Variables on Vercel - README section 13) and try again.',
       code: 'EMAIL_NOT_CONFIGURED',
     });
   }
@@ -1284,7 +1371,7 @@ api.post('/auth/register-recruiter', async (req, res) => {
     mailTenantTpos(tenant.id, `New recruiter request: ${company.name}`, [
       `${name || 'A recruiter'} from ${company.name} signed up and asked to hire at ${tenant.name}.`,
       '', `Approve or decline it: ${appLink()}/tpo/recruiters`,
-    ].join('\n'), 'recruiter.requested.tpo');
+    ].join('\n'), 'recruiter.requested.tpo', 'accountUpdates');
   }
   const check = await startEmailVerification(user, { tenantId: null });
   if (check.required) {
@@ -1368,7 +1455,7 @@ api.post('/recruiter/colleges', authenticate, requireRole('recruiter'), (req, re
     mailTenantTpos(tenantId, `New recruiter request: ${findCompany(req.user.companyId)?.name || 'a company'}`, [
       `${req.user.name || 'A recruiter'} from ${findCompany(req.user.companyId)?.name || 'a company'} asked to hire at ${tenant.name}.`,
       '', `Approve or decline it: ${appLink()}/tpo/recruiters`,
-    ].join('\n'), 'recruiter.requested.tpo');
+    ].join('\n'), 'recruiter.requested.tpo', 'accountUpdates');
     for (const tpo of db.users.filter((u) => u.tenantId === tenantId && u.role === 'tpo')) {
       notifyUser(tpo.id, { title: `New recruiter request: ${findCompany(req.user.companyId)?.name || 'a company'}`, body: `${req.user.name || 'A recruiter'} asked to hire at ${tenant.name}.`, kind: 'recruiter', link: '/tpo/recruiters', tenantId });
     }
@@ -1397,7 +1484,7 @@ api.post('/tpo/recruiters/:linkId/approve', authenticate, requireRole('tpo'), (r
   link.reason = '';
   audit({ tenantId: req.tenantId, actorUserId: req.user.id, action: 'recruiter.approved', entityType: 'recruiter_link', entityId: link.id, metadata: { recruiter: findUser(link.userId)?.name, company: findCompany(findUser(link.userId)?.companyId)?.name } });
   const recruiter = findUser(link.userId);
-  if (recruiter) sendEmail({ to: recruiter.email, subject: `Approved: ${findTenant(link.tenantId)?.name}`, text: `${findTenant(link.tenantId)?.name} approved your recruiter account. You can post drives there now.`, tenantId: link.tenantId, event: 'recruiter.approved' }).catch(() => {});
+  if (recruiter) sendEmail({ to: recruiter.email, subject: `Approved: ${findTenant(link.tenantId)?.name}`, text: `${findTenant(link.tenantId)?.name} approved your recruiter account. You can post drives there now.`, tenantId: link.tenantId, category: 'accountUpdates', event: 'recruiter.approved' }).catch(() => {});
   res.json({ link: linkCard(link) });
 });
 
@@ -1413,7 +1500,7 @@ api.post('/tpo/recruiters/:linkId/reject', authenticate, requireRole('tpo'), (re
   link.decidedBy = req.user.name;
   audit({ tenantId: req.tenantId, actorUserId: req.user.id, action: 'recruiter.rejected', entityType: 'recruiter_link', entityId: link.id, metadata: { reason } });
   const recruiter = findUser(link.userId);
-  if (recruiter) sendEmail({ to: recruiter.email, subject: `Recruiter request declined: ${findTenant(link.tenantId)?.name}`, text: `${findTenant(link.tenantId)?.name} declined your request. Reason: ${reason}`, tenantId: link.tenantId, event: 'recruiter.rejected' }).catch(() => {});
+  if (recruiter) sendEmail({ to: recruiter.email, subject: `Recruiter request declined: ${findTenant(link.tenantId)?.name}`, text: `${findTenant(link.tenantId)?.name} declined your request. Reason: ${reason}`, tenantId: link.tenantId, category: 'accountUpdates', event: 'recruiter.rejected' }).catch(() => {});
   res.json({ link: linkCard(link) });
 });
 
@@ -1535,7 +1622,7 @@ api.post('/admin/mentors/:id/approve', authenticate, requireRole('super_admin'),
   const user = findUser(mentor.userId);
   if (user) user.status = 'active';
   audit({ tenantId: null, actorUserId: req.user.id, action: 'mentor.approved', entityType: 'mentor', entityId: mentor.id, metadata: { name: mentorAdminRow(mentor).name } });
-  if (user) sendEmail({ to: user.email, subject: 'Your mentor account is approved', text: `You can sign in and add availability slots now: ${appUrl()}/login`, event: 'mentor.approved' }).catch(() => {});
+  if (user) sendEmail({ to: user.email, subject: 'Your mentor account is approved', text: `You can sign in and add availability slots now: ${appUrl()}/login`, category: 'accountUpdates', event: 'mentor.approved' }).catch(() => {});
   res.json({ mentor: mentorAdminRow(mentor) });
 });
 
@@ -1551,7 +1638,7 @@ api.post('/admin/mentors/:id/reject', authenticate, requireRole('super_admin'), 
   mentor.decidedBy = req.user.name;
   audit({ tenantId: null, actorUserId: req.user.id, action: 'mentor.rejected', entityType: 'mentor', entityId: mentor.id, metadata: { reason } });
   const user = findUser(mentor.userId);
-  if (user) sendEmail({ to: user.email, subject: 'Your mentor application was declined', text: `Reason: ${reason}`, event: 'mentor.rejected' }).catch(() => {});
+  if (user) sendEmail({ to: user.email, subject: 'Your mentor application was declined', text: `Reason: ${reason}`, category: 'accountUpdates', event: 'mentor.rejected' }).catch(() => {});
   res.json({ mentor: mentorAdminRow(mentor) });
 });
 
@@ -2136,10 +2223,15 @@ api.get('/students/:id', authenticate, requireRole('tpo'), (req, res) => {
   res.json({ student: studentCard(student), applications: db.applications.filter((a) => a.studentId === student.id).map(applicationCard) });
 });
 
-api.patch('/students/:id', authenticate, requireRole('tpo'), (req, res) => {
+api.patch('/students/:id', authenticate, requireRole('tpo'), async (req, res) => {
   const student = findStudent(req.params.id);
   if (!student || student.tenantId !== req.tenantId) return res.status(404).json({ error: 'Student not found' });
-  if (req.body?.profileVerified != null) student.profileVerified = !!req.body.profileVerified;
+  if (req.body?.profileVerified != null) {
+    student.profileVerified = !!req.body.profileVerified;
+    if (persistence?.setStudentVerified) {
+      try { await persistence.setStudentVerified(student.id, student.profileVerified); } catch { /* the working copy is still updated */ }
+    }
+  }
   audit({ tenantId: req.tenantId, actorUserId: req.user.id, action: 'student.profile_verified', entityType: 'student', entityId: student.id, metadata: { verified: student.profileVerified } });
   res.json({ student: studentCard(student) });
 });
@@ -2610,10 +2702,10 @@ api.post('/drives/:id/apply', authenticate, requireRole('student'), requireActiv
   const todayLine = `Aaj is drive pe ${todayCount} application${todayCount === 1 ? '' : 's'} hain.`;
   mailUser(drive.createdBy, `New application: ${drive.roleTitle}`, [
     appliedLine, todayLine, '', `Open the applicants list: ${appLink()}/recruiter/applicants`,
-  ].join('\n'), 'application.received.recruiter', student.tenantId);
+  ].join('\n'), 'application.received.recruiter', student.tenantId, 'applicationUpdates');
   mailTenantTpos(student.tenantId, `New application: ${drive.roleTitle}`, [
     appliedLine, todayLine, '', `Open the drive: ${appLink()}/tpo/drives`,
-  ].join('\n'), 'application.received.tpo');
+  ].join('\n'), 'application.received.tpo', 'applicationUpdates');
   notifyUser(drive.createdBy, { title: `New application: ${drive.roleTitle}`, body: `${appliedLine} ${todayLine}`, kind: 'application', link: '/recruiter/applicants', tenantId: student.tenantId });
   for (const tpo of db.users.filter((u) => u.tenantId === student.tenantId && u.role === 'tpo')) {
     notifyUser(tpo.id, { title: `New application: ${drive.roleTitle}`, body: `${appliedLine} ${todayLine}`, kind: 'application', link: '/tpo/drives', tenantId: student.tenantId });
@@ -3118,7 +3210,7 @@ api.post('/mentors/bookings', authenticate, requireRole('student'), (req, res) =
   const sessionLine = `Mentor session on ${when} (${result.booking.minutes} minutes), booking ${result.booking.id}.`;
   mailUser(result.booking.studentUserId, 'Mentor session booked', [
     sessionLine, '', `Your mentor is ${mentor.name || 'your mentor'}. Join from My mentors: ${appLink()}/student/mentors`,
-  ].join('\n'), 'mentor.booking.student', req.tenant?.id ?? null);
+  ].join('\n'), 'mentor.booking.student', req.tenant?.id ?? null, 'accountUpdates');
   const bookingPayment = recordPayment({
     userId: result.booking.studentUserId, kind: 'mentor_session',
     title: `Mentor session with ${mentor.name || 'your mentor'}`,
@@ -3130,7 +3222,7 @@ api.post('/mentors/bookings', authenticate, requireRole('student'), (req, res) =
   notifyUser(mentor.userId, { title: 'New mentor session booked', body: `${req.user.name || 'A student'} booked a session. ${sessionLine}`, kind: 'mentor', link: '/mentor' });
   mailUser(mentor.userId, 'New mentor session booked', [
     sessionLine, '', `${req.user.name || 'A student'} booked your slot. Join from your sessions page: ${appLink()}/mentor`,
-  ].join('\n'), 'mentor.booking.mentor', req.tenant?.id ?? null);
+  ].join('\n'), 'mentor.booking.mentor', req.tenant?.id ?? null, 'accountUpdates');
   res.status(201).json({ booking: bookingCard(result.booking), payment: paymentCard(bookingPayment), simulated: true });
 });
 
@@ -3240,7 +3332,7 @@ api.post('/mentors/bookings/:id/cancel', authenticate, requireRole('student'), (
     mailUser(mentor.userId, 'Mentor session cancelled', [
       `Booking ${booking.id} was cancelled by ${req.user.name || 'the student'}.`,
       '', `Your slots are on the mentoring page: ${appLink()}/mentor`,
-    ].join('\n'), 'mentor.booking.cancelled.mentor', req.tenant?.id ?? null);
+    ].join('\n'), 'mentor.booking.cancelled.mentor', req.tenant?.id ?? null, 'accountUpdates');
   }
   res.json({ booking: bookingCard(result.booking) });
 });
@@ -3375,6 +3467,8 @@ api.post('/admin/moderation/:userId', authenticate, requireRole('super_admin'), 
   if (!user || !['recruiter', 'mentor'].includes(user.role)) return res.status(404).json({ error: 'That account is not a recruiter or a mentor' });
   const action = clean(req.body?.action);
   if (!MODERATION_ACTIONS[action]) return res.status(422).json({ error: 'Pick warn, suspend or block' });
+  const statusBefore = user.status || 'active';
+  const statusAfter = action === 'warn' ? statusBefore : action === 'suspend' ? 'suspended' : 'blocked';
   const note = clean(req.body?.note).slice(0, 300);
   const now = new Date().toISOString();
   if (action === 'warn') {
@@ -3392,12 +3486,13 @@ api.post('/admin/moderation/:userId', authenticate, requireRole('super_admin'), 
   // to one private reader: the configured notify person, or the student who reported it.
   // It never goes to the recruiter or mentor the action is about.
   const affected = db.tickets.filter((t) => t.targetUserId === user.id);
+  const alreadyApplied = statusBefore === statusAfter;
+  const recipient = affected.length ? actionNoticeRecipient(affected[0].raisedByUserId) : null;
   const told = new Set();
   for (const t of affected) {
     t.actionTaken = { action, at: now, label: MODERATION_ACTIONS[action], by: req.user.name };
     ticketEvent(t, req.user, 'moderation', `Platform ${MODERATION_ACTIONS[action]} this account`);
-    const recipient = actionNoticeRecipient(t.raisedByUserId);
-    if (!recipient || recipient.id === user.id || told.has(recipient.id)) continue;
+    if (alreadyApplied || !recipient || recipient.id === user.id || told.has(recipient.id)) continue;
     told.add(recipient.id);
     notifyUser(recipient.id, {
       title: 'Action was taken on a reported account',
@@ -3742,7 +3837,7 @@ const TICKET_CATEGORIES = [
   { id: 'college_conduct', label: 'Complaint about my college', audience: 'admin', about: 'college' },
   { id: 'payment', label: 'Payment or refund', audience: 'admin', about: 'payment' },
   { id: 'technical', label: 'Technical problem', audience: 'admin', about: 'none' },
-  { id: 'other', label: 'Something else', audience: 'admin', about: 'none' },
+  { id: 'accountUpdates', label: 'Something else', audience: 'admin', about: 'none' },
 ];
 const TICKET_STATUSES = ['open', 'in_progress', 'resolved'];
 const categoryOf = (id) => TICKET_CATEGORIES.find((c) => c.id === id) || null;
@@ -3957,6 +4052,11 @@ api.post('/tickets/:id/reply', authenticate, (req, res) => {
   if (body.length < 2) return res.status(422).json({ error: 'Write a reply first' });
   if (body.length > 4000) return res.status(422).json({ error: 'Keep the reply under 4000 characters' });
   const now = new Date().toISOString();
+  // A double submit (or a retried request) must not stack the same reply twice.
+  const last = ticket.messages[ticket.messages.length - 1];
+  if (last && last.authorUserId === req.user.id && last.body === body && (Date.now() - Date.parse(last.createdAt)) < 5 * 60 * 1000) {
+    return res.json({ ticket: ticketCard(ticket), duplicate: true });
+  }
   ticket.messages.push({ id: nextId('tmsg'), authorUserId: req.user.id, authorName: req.user.name, authorRole: req.user.role, body, kind: 'reply', createdAt: now });
   const wasOpen = ticket.status === 'open';
   // Staff answering moves it to in progress; the raiser answering leaves it where it is.

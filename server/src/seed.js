@@ -493,13 +493,13 @@ export function seed() {
   const tktRecruiter = ticket({
     tenantId: 't-tapi', raisedByUserId: 'u-stu-2', raisedByName: 'Diya Shah', raisedByRole: 'student',
     category: 'recruiter_money', audience: 'admin', priority: 'high',
-    subject: 'Recruiter asked for a payment before the interview',
-    detail: 'The recruiter for the Nexa Analytics drive asked me on a call to pay 2,000 rupees for "profile processing" before the technical round. I have the chat screenshot if you need it.',
+    subject: 'Recruiter asked for money after the offer',
+    detail: 'I got the offer letter from Nexa Analytics last week. After that the recruiter called and asked me to pay 2,000 rupees for profile processing before the joining date.',
     aboutType: 'recruiter', aboutId: 'u-rec-nexa', aboutLabel: 'Nikhil Rao · Nexa Analytics',
     targetUserId: 'u-rec-nexa',
     status: 'open', createdAt: iso(-2, 9), updatedAt: iso(-2, 9),
     messages: [
-      { authorUserId: 'u-stu-2', authorName: 'Diya Shah', authorRole: 'student', kind: 'detail', body: 'The recruiter for the Nexa Analytics drive asked me on a call to pay 2,000 rupees for "profile processing" before the technical round. I have the chat screenshot if you need it.', createdAt: iso(-2, 9) },
+      { authorUserId: 'u-stu-2', authorName: 'Diya Shah', authorRole: 'student', kind: 'detail', body: 'I got the offer letter from Nexa Analytics last week. After that the recruiter called and asked me to pay 2,000 rupees for profile processing before the joining date.', createdAt: iso(-2, 9) },
     ],
     events: [{ at: iso(-2, 9), actorUserId: 'u-stu-2', actorName: 'Diya Shah', actorRole: 'student', action: 'created', note: 'Raised as "Complaint about a recruiter"' }],
   });

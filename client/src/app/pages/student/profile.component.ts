@@ -5,11 +5,12 @@ import { Student } from '../../core/models';
 import { IconComponent } from '../../core/icon.component';
 import { BusyDirective } from '../../core/busy.directive';
 import { PhotoUploadComponent } from '../../core/photo-upload.component';
+import { EmailPrefsCardComponent } from '../../core/email-prefs.component';
 import { AssetCacheService } from '../../core/asset-cache.service';
 
 @Component({
     selector: 'app-student-profile',
-    imports: [FormsModule, IconComponent, PhotoUploadComponent, BusyDirective],
+    imports: [FormsModule, IconComponent, PhotoUploadComponent, BusyDirective, EmailPrefsCardComponent],
     template: `
         <div class="page-head">
             <div>
@@ -195,6 +196,7 @@ import { AssetCacheService } from '../../core/asset-cache.service';
         } @else if (!error()) {
             <div class="empty">Loading profile...</div>
         }
+        <app-email-prefs />
     `,
 })
 export class StudentProfileComponent implements OnInit {

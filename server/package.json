@@ -8,7 +8,8 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "db:reset": "node src/reset.js"
+    "db:reset": "node src/reset.js",
+    "mail:test": "node src/mail-test.js"
   },
   "dependencies": {
     "dotenv": "^18.0.10",

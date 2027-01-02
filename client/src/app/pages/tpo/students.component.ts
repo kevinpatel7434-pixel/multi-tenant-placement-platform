@@ -141,23 +141,14 @@ import { AssetCacheService } from '../../core/asset-cache.service';
                                             <span class="tiny mono">{{ s.readiness.score }}</span>
                                         </div>
                                     </td>
-                                    <td class="num">{{ s.applications }}</td>
+                                    <td class="num">{{ s.applications || '—' }}</td>
                                     <td class="row-actions-cell">
-                                        <div class="inline row-actions">
-                                            <button type="button" class="btn sm ghost" (click)="toggleProfile(s)">
-                                                <app-icon [name]="s.profileVerified ? 'checkcircle' : 'check'"></app-icon>{{ s.profileVerified ? 'Verified' : 'Verify' }}
-                                            </button>
-                                            <button type="button" class="btn sm ghost" (click)="makeTempPassword(s)" [disabled]="tempBusy() === s.id">
-                                                <app-icon name="clock"></app-icon>{{ tempBusy() === s.id ? 'Making...' : 'Temp password' }}
-                                            </button>
-                                            <button type="button" class="btn sm ghost icon-only" (click)="openResume(s)" [disabled]="!s.resume"
-                                                [title]="s.resume ? 'Open resume' : 'No resume uploaded'" [attr.aria-label]="s.resume ? 'Open resume' : 'No resume uploaded'">
-                                                <app-icon name="view"></app-icon>
+                                        <div class="inline profile-cell">
+                                            <span class="chip" [class.ok]="s.profileVerified" [class.warn]="!s.profileVerified">{{ s.profileVerified ? 'Verified' : 'Not verified' }}</span>
+                                            <button type="button" class="btn sm ghost row-more" (click)="actionsFor.set(s)" aria-label="Student actions">
+                                                <app-icon name="menu"></app-icon>
                                             </button>
                                         </div>
-                                        <button type="button" class="btn sm ghost row-more" (click)="actionsFor.set(s)" aria-label="Student actions">
-                                            <app-icon name="menu"></app-icon>
-                                        </button>
                                     </td>
                                 </tr>
                             } @empty {
@@ -178,13 +169,14 @@ import { AssetCacheService } from '../../core/asset-cache.service';
                                         <button type="button" class="linkish email-link" (click)="openEmail(s)" [title]="s.email ? 'Change this email' : 'Add an email for this student'">{{ s.email || 'Add email' }}</button>
                                     </div>
                                 </div>
+                                <span class="chip" [class.ok]="s.profileVerified" [class.warn]="!s.profileVerified">{{ s.profileVerified ? 'Verified' : 'Not verified' }}</span>
                                 <button type="button" class="btn sm ghost" (click)="actionsFor.set(s)" aria-label="Student actions"><app-icon name="menu"></app-icon></button>
                             </div>
                             <div class="s-card-grid">
                                 <div><span class="s-k">Branch</span><span class="s-v">{{ s.branch }}</span></div>
                                 <div><span class="s-k">CGPA</span><span class="s-v">{{ s.cgpa }}</span></div>
                                 <div><span class="s-k">Backlogs</span><span class="s-v">{{ s.backlogs }}</span></div>
-                                <div><span class="s-k">Apps</span><span class="s-v">{{ s.applications }}</span></div>
+                                <div><span class="s-k">Apps</span><span class="s-v">{{ s.applications || '—' }}</span></div>
                             </div>
                             <div class="s-card-meter">
                                 <span class="s-k">Readiness</span>
@@ -222,11 +214,10 @@ import { AssetCacheService } from '../../core/asset-cache.service';
                     <button type="button" class="btn ghost" (click)="actionsFor.set(null); makeTempPassword(a)">
                         <app-icon name="clock"></app-icon>Temp password
                     </button>
-                    @if (a.resume) {
-                        <button type="button" class="btn ghost" (click)="actionsFor.set(null); openResume(a)">
-                            <app-icon name="view"></app-icon>Open resume
-                        </button>
-                    }
+                    <button type="button" class="btn ghost" [disabled]="!a.resume" (click)="actionsFor.set(null); openResume(a)">
+                        <app-icon name="view"></app-icon>Open resume
+                    </button>
+                    @if (!a.resume) { <span class="tiny muted row-sheet-note">No resume uploaded yet</span> }
                 </div>
             </div>
         }

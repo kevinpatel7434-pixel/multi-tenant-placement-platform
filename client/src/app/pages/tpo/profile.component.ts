@@ -5,6 +5,7 @@ import { AuthService } from '../../core/auth.service';
 import { Tenant, TenantUsage } from '../../core/models';
 import { IconComponent } from '../../core/icon.component';
 import { AccountCardComponent } from '../../core/account-card.component';
+import { EmailPrefsCardComponent } from '../../core/email-prefs.component';
 
 /**
  * The college's own profile: the fields a placement cell can change about itself,
@@ -12,7 +13,7 @@ import { AccountCardComponent } from '../../core/account-card.component';
  */
 @Component({
     selector: 'app-tpo-profile',
-    imports: [FormsModule, IconComponent, AccountCardComponent],
+    imports: [FormsModule, IconComponent, AccountCardComponent, EmailPrefsCardComponent],
     template: `
         <div class="page-head">
             <div>
@@ -127,6 +128,7 @@ import { AccountCardComponent } from '../../core/account-card.component';
 
         <div style="margin-top: 14px">
             <app-account-card />
+            <app-email-prefs />
         </div>
     `,
 })
