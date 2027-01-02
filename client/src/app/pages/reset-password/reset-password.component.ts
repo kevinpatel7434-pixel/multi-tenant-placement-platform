@@ -1,10 +1,11 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService, errorText } from '../../core/api.service';
 import { IconComponent } from '../../core/icon.component';
 import { ThemeService } from '../../core/theme.service';
 import { CodeStepComponent } from '../../core/code-step.component';
+import { BrandMarkComponent } from '../../core/brand-mark.component';
 
 /**
  * Password reset by emailed code: the address, then the six-digit code, then the
@@ -12,12 +13,12 @@ import { CodeStepComponent } from '../../core/code-step.component';
  */
 @Component({
     selector: 'app-reset-password',
-    imports: [FormsModule, RouterLink, IconComponent, CodeStepComponent],
+    imports: [FormsModule, RouterLink, IconComponent, CodeStepComponent, BrandMarkComponent],
     template: `
         <div class="login-wrap">
             <header class="auth-bar">
                 <a class="auth-brand" routerLink="/">
-                    <span class="brand-mark">CPP</span>
+                    <app-brand-mark class="brand-mark-svg" [size]="28" />
                     <span>Campus Placement<span class="brand-sub">Placement platform</span></span>
                 </a>
                 <span class="inline" style="gap: 8px">
@@ -37,12 +38,12 @@ import { CodeStepComponent } from '../../core/code-step.component';
 
                 @if (step() === 'email') {
                     <p class="muted" style="margin-top: 10px">
-                        Enter the email you use for your college. We send a six-digit code to that address.
+                        Enter the email you use for your college, or your roll number if the college did not take one. We send a six-digit code to the address on file.
                     </p>
                     @if (problem()) { <div class="notice bad" style="margin: 14px 0">{{ problem() }}</div> }
                     <label class="field">
-                        <span class="label">Email</span>
-                        <input class="input" type="email" [(ngModel)]="emailInput" name="email" placeholder="you@college.edu" (keyup.enter)="request()" />
+                        <span class="label">Email or roll number</span>
+                        <input class="input" type="text" [(ngModel)]="emailInput" name="email" placeholder="you@college.edu or TIT2027001" (keyup.enter)="request()" />
                     </label>
                     <button type="button" class="btn block" [disabled]="busy()" (click)="request()">
                         <app-icon name="submit"></app-icon>{{ busy() ? 'Sending...' : 'Email me a code' }}
@@ -57,7 +58,7 @@ import { CodeStepComponent } from '../../core/code-step.component';
                 }
 
                 @if (step() === 'password') {
-                    <p class="muted" style="margin-top: 10px">Code accepted. Set a new password for <strong>{{ emailInput }}</strong>.</p>
+                    <p class="muted" style="margin-top: 10px">Set a new password for <strong>{{ emailInput }}</strong>.</p>
                     @if (problem()) { <div class="notice bad" style="margin: 14px 0">{{ problem() }}</div> }
                     <label class="field">
                         <span class="label">New password</span>
@@ -76,8 +77,9 @@ import { CodeStepComponent } from '../../core/code-step.component';
         </div>
     `,
 })
-export class ResetPasswordComponent {
+export class ResetPasswordComponent implements OnInit {
     private readonly api = inject(ApiService);
+    private readonly route = inject(ActivatedRoute);
     readonly theme = inject(ThemeService);
 
     emailInput = '';
@@ -88,15 +90,45 @@ export class ResetPasswordComponent {
     readonly resetTick = signal(0);
     private resetToken = '';
 
+    /**
+     * A link from the reset mail carries ?token=. That token is proof enough, so the page
+     * goes straight to the new-password step; the code route stays for people who start
+     * from this page instead of from the mail.
+     */
+    ngOnInit(): void {
+        const token = String(this.route.snapshot.queryParamMap.get('token') || '').trim();
+        if (!token) return;
+        this.busy.set(true);
+        this.api.resetTokenInfo(token).subscribe({
+            next: (res) => {
+                this.busy.set(false);
+                if (!res?.valid) {
+                    this.problem.set('That reset link has expired or was already used. Ask for a new one below.');
+                    return;
+                }
+                this.resetToken = token;
+                this.emailInput = res.email || '';
+                this.step.set('password');
+            },
+            error: () => { this.busy.set(false); this.problem.set('That reset link could not be checked. Ask for a new one below.'); },
+        });
+    }
+
     request(isResend = false): void {
         this.problem.set('');
-        const email = this.emailInput.trim().toLowerCase();
-        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { this.problem.set('Enter the email address you signed up with.'); return; }
+        const identifier = this.emailInput.trim().toLowerCase();
+        if (!identifier) { this.problem.set('Enter your email or roll number.'); return; }
+        if (identifier.includes('@') && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(identifier)) {
+            this.problem.set('That email address is not complete.');
+            return;
+        }
         this.busy.set(true);
-        this.api.requestOtp(email, 'reset').subscribe({
-            next: () => {
+        this.api.requestOtp(identifier, 'reset').subscribe({
+            next: (res: any) => {
                 this.busy.set(false);
-                this.emailInput = email;
+                // The server answers with the address the code actually went to, which
+                // for a roll number is the one on file.
+                this.emailInput = res?.email || identifier;
                 this.step.set('code');
                 this.resetTick.set(this.resetTick() + 1);
             },

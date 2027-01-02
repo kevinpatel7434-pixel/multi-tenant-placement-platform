@@ -24,12 +24,16 @@ export const routes: Routes = [
     { path: 'mentors', loadComponent: () => import('./pages/public/mentors.component').then((m) => m.PublicMentorsComponent) },
     { path: 'mentors/:id', loadComponent: () => import('./pages/public/mentor-detail.component').then((m) => m.PublicMentorDetailComponent) },
     { path: 'reset-password', canActivate: [guestGuard], loadComponent: () => import('./pages/reset-password/reset-password.component').then((m) => m.ResetPasswordComponent) },
+    // Signed in with a college's temporary password: the only screen that session reaches.
+    { path: 'set-password', canActivate: [authGuard], loadComponent: () => import('./pages/set-password/set-password.component').then((m) => m.SetPasswordComponent) },
     {
         path: '',
         component: ShellComponent,
         canActivate: [authGuard],
         children: [
             { path: '', pathMatch: 'full', canActivate: [homeGuard], children: [] },
+            // Support is one screen for every role; the server decides what each sees.
+            { path: 'support', loadComponent: () => import('./pages/support/support.component').then((m) => m.SupportComponent) },
             {
                 path: 'admin',
                 canActivate: [roleGuard('super_admin')],
@@ -38,6 +42,7 @@ export const routes: Routes = [
                     { path: 'tenants', loadComponent: () => import('./pages/admin/tenants.component').then((m) => m.AdminTenantsComponent) },
                     { path: 'mentors', loadComponent: () => import('./pages/admin/mentors.component').then((m) => m.AdminMentorsComponent) },
                     { path: 'platform', loadComponent: () => import('./pages/admin/dashboard.component').then((m) => m.AdminDashboardComponent) },
+                    { path: 'activity', loadComponent: () => import('./pages/admin/activity.component').then((m) => m.AdminActivityComponent) },
                     { path: 'profile', loadComponent: () => import('./pages/admin/profile.component').then((m) => m.AdminProfileComponent) },
                 ],
             },

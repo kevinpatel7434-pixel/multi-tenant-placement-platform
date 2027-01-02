@@ -20,6 +20,8 @@ export const NAV: Record<Role, NavGroup[]> = {
             { label: 'Colleges & plans', path: '/admin/tenants', icon: 'colleges' },
             { label: 'Mentors', path: '/admin/mentors', icon: 'star' },
             { label: 'Platform', path: '/admin/platform', icon: 'plans' },
+            { label: 'Activity', path: '/admin/activity', icon: 'verification' },
+            { label: 'Support', path: '/support', icon: 'help' },
         ] },
     ],
     tpo: [
@@ -32,6 +34,7 @@ export const NAV: Record<Role, NavGroup[]> = {
             { label: 'Pipeline board', path: '/tpo/pipeline', icon: 'pipeline' },
             { label: 'Insights', path: '/tpo/insights', icon: 'star' },
             { label: 'Plans & billing', path: '/tpo/plan', icon: 'plans' },
+            { label: 'Support', path: '/support', icon: 'help' },
         ] },
     ],
     student: [
@@ -44,6 +47,7 @@ export const NAV: Record<Role, NavGroup[]> = {
             { label: 'Job board', path: '/student/drives', icon: 'jobboard' },
             { label: 'Applications', path: '/student/applications', icon: 'applications' },
             { label: 'Mentors', path: '/student/mentors', icon: 'star' },
+            { label: 'Support', path: '/support', icon: 'help' },
         ] },
     ],
     recruiter: [
@@ -53,11 +57,13 @@ export const NAV: Record<Role, NavGroup[]> = {
             { label: 'Applicants', path: '/recruiter/applicants', icon: 'applicants' },
             { label: 'Pipeline & offers', path: '/recruiter/pipeline', icon: 'pipeline' },
             { label: 'Drive credits', path: '/recruiter/credits', icon: 'plans' },
+            { label: 'Support', path: '/support', icon: 'help' },
         ] },
     ],
     mentor: [
         { title: 'Mentoring', items: [
             { label: 'Sessions', path: '/mentor', icon: 'dashboard' },
+            { label: 'Support', path: '/support', icon: 'help' },
         ] },
     ],
 };

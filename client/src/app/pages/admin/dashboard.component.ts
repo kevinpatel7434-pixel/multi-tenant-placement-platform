@@ -6,11 +6,12 @@ import { AdminCompanyRow, AdminDriveRow, AdminUserRow, Announcement, ApiService,
 import { AdminOverview } from '../../core/models';
 import { IconComponent } from '../../core/icon.component';
 import { MotivationComponent } from '../../core/motivation.component';
+import { AttentionComponent } from '../../core/attention.component';
 import { BarChartComponent, BarPoint, DonutComponent } from '../../core/charts';
 
 @Component({
     selector: 'app-admin-dashboard',
-    imports: [FormsModule, RouterLink, IconComponent, BarChartComponent, DonutComponent, MotivationComponent],
+    imports: [FormsModule, RouterLink, IconComponent, BarChartComponent, DonutComponent, MotivationComponent, AttentionComponent],
     template: `
         <div class="page-head">
             <div>
@@ -26,6 +27,7 @@ import { BarChartComponent, BarPoint, DonutComponent } from '../../core/charts';
         </div>
 
         @if (!platform()) {
+            <app-attention />
             <app-motivation />
         }
 
@@ -90,7 +92,6 @@ import { BarChartComponent, BarPoint, DonutComponent } from '../../core/charts';
             }
 
             @if (platform()) {
-            <div class="split wide" style="margin-bottom: 14px">
                 <div class="card">
                     <div class="card-head">
                         <div>
@@ -123,21 +124,41 @@ import { BarChartComponent, BarPoint, DonutComponent } from '../../core/charts';
                     </div>
                 </div>
 
-                <div class="card">
-                    <div class="card-head"><h2>Announcement</h2></div>
-                    <div class="card-body">
-                        <div class="field"><label class="label">Title</label><input class="input" [(ngModel)]="announcement.title" name="annTitle" placeholder="Placement drive next week" /></div>
-                        <div class="field"><label class="label">Message</label><textarea class="textarea" [(ngModel)]="announcement.message" name="annMessage" placeholder="What every college should know"></textarea></div>
-                        <button type="button" class="btn" (click)="publish()"><app-icon name="add"></app-icon>Publish</button>
-                        @if (published()) { <span class="chip ok" style="margin-left: 8px">Published</span> }
-                        <div class="stack" style="margin-top: 12px">
-                            @for (a of announcements().slice(0, 3); track a.id) {
-                                <div>
-                                    <div class="tiny cell-strong">{{ a.title }}</div>
-                                    <div class="tiny muted">{{ a.message }}</div>
-                                    <div class="tiny muted">{{ a.authorName }} · {{ a.createdAt.slice(0, 16).replace('T', ' ') }}</div>
-                                </div>
-                            } @empty { <div class="tiny muted">Nothing published yet.</div> }
+            <div class="split wide" style="margin-bottom: 14px">
+                <div class="col">
+                    <div class="card">
+                        <div class="card-head"><h2>Announcement</h2></div>
+                        <div class="card-body">
+                            <div class="field"><label class="label">Title</label><input class="input" [(ngModel)]="announcement.title" name="annTitle" placeholder="Placement drive next week" /></div>
+                            <div class="field"><label class="label">Message</label><textarea class="textarea" [(ngModel)]="announcement.message" name="annMessage" placeholder="What every college should know"></textarea></div>
+                            <button type="button" class="btn" (click)="publish()"><app-icon name="add"></app-icon>Publish</button>
+                            @if (published()) { <span class="chip ok" style="margin-left: 8px">Published</span> }
+                            <div class="stack" style="margin-top: 12px">
+                                @for (a of announcements().slice(0, 3); track a.id) {
+                                    <div>
+                                        <div class="tiny cell-strong">{{ a.title }}</div>
+                                        <div class="tiny muted">{{ a.message }}</div>
+                                        <div class="tiny muted">{{ a.authorName }} · {{ a.createdAt.slice(0, 16).replace('T', ' ') }}</div>
+                                    </div>
+                                } @empty { <div class="tiny muted">Nothing published yet.</div> }
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col">
+                    <div class="card">
+                        <div class="card-head"><h2>Plan mix</h2></div>
+                        <div class="card-body" style="padding-bottom: 4px">
+                            <app-donut [value]="activeShare()" label="Active plans" caption="Active"></app-donut>
+                            <div class="inline" style="justify-content: center; gap: 14px; margin-top: 4px">
+                                <span class="tiny muted">{{ d.totals.activeTenants }} active</span>
+                                <span class="tiny muted">{{ d.totals.suspended }} suspended</span>
+                            </div>
+                        </div>
+                        <div class="report-cta">
+                            <div class="side-title"><app-icon name="colleges"></app-icon>College register</div>
+                            <p class="side-sub" style="margin-bottom: 8px">Status, plan and renewal date for every campus.</p>
+                            <a class="btn block" routerLink="/admin/tenants">Open colleges</a>
                         </div>
                     </div>
                 </div>
@@ -223,7 +244,6 @@ import { BarChartComponent, BarPoint, DonutComponent } from '../../core/charts';
                 </div>
             </div>
 
-            <div class="split wide" style="margin-bottom: 14px">
                 <div class="card">
                     <div class="card-head">
                         <div>
@@ -233,65 +253,48 @@ import { BarChartComponent, BarPoint, DonutComponent } from '../../core/charts';
                     </div>
                     <div class="card-body"><app-bar-chart [data]="studentsByCollege()" unit=" students"></app-bar-chart></div>
                 </div>
-                <div class="card">
-                    <div class="card-head"><h2>Plan mix</h2></div>
-                    <div class="card-body" style="padding-bottom: 4px">
-                        <app-donut [value]="activeShare()" label="Active plans" caption="Active"></app-donut>
-                        <div class="inline" style="justify-content: center; gap: 14px; margin-top: 4px">
-                            <span class="tiny muted">{{ d.totals.activeTenants }} active</span>
-                            <span class="tiny muted">{{ d.totals.suspended }} suspended</span>
-                        </div>
-                    </div>
-                    <div class="report-cta">
-                        <div class="side-title"><app-icon name="colleges"></app-icon>College register</div>
-                        <p class="side-sub" style="margin-bottom: 8px">Status, plan and renewal date for every campus.</p>
-                        <a class="btn block" routerLink="/admin/tenants">Open colleges</a>
+
+            <div class="card">
+                <div class="card-head"><h2>Colleges</h2><span class="right chip">{{ d.tenants.length }}</span></div>
+                <div class="card-body flush">
+                    <div class="table-wrap">
+                        <table class="table table--colleges">
+                            <thead><tr><th>College</th><th>Status</th><th class="num">Students</th><th class="num">Drives</th><th>Plan</th><th>Renews</th></tr></thead>
+                            <tbody>
+                                @for (t of d.tenants; track t.id) {
+                                    <tr>
+                                        <td><span class="cell-strong">{{ t.name }}</span></td>
+                                        <td><span class="chip" [class.ok]="t.status === 'active'" [class.bad]="t.status !== 'active'">{{ t.status }}</span></td>
+                                        <td class="num">{{ t.students }}</td>
+                                        <td class="num">{{ t.drives }}</td>
+                                        <td>
+                                            <span class="chip" [class.warn]="t.subscription?.status !== 'active'" [class.accent]="t.subscription?.status === 'active'">
+                                                {{ t.subscription?.plan?.name || 'No plan' }}
+                                            </span>
+                                        </td>
+                                        <td class="cell-sub">{{ (t.subscription?.endDate || '').slice(0, 10) }}</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
                     </div>
                 </div>
             </div>
 
-            <div class="split">
-                <div class="card">
-                    <div class="card-head"><h2>Colleges</h2><span class="right chip">{{ d.tenants.length }}</span></div>
-                    <div class="card-body flush">
-                        <div class="table-wrap">
-                            <table class="table">
-                                <thead><tr><th>College</th><th>Status</th><th class="num">Students</th><th class="num">Drives</th><th>Plan</th><th>Renews</th></tr></thead>
-                                <tbody>
-                                    @for (t of d.tenants; track t.id) {
-                                        <tr>
-                                            <td><span class="cell-strong">{{ t.name }}</span></td>
-                                            <td><span class="chip" [class.ok]="t.status === 'active'" [class.bad]="t.status !== 'active'">{{ t.status }}</span></td>
-                                            <td class="num">{{ t.students }}</td>
-                                            <td class="num">{{ t.drives }}</td>
-                                            <td>
-                                                <span class="chip" [class.warn]="t.subscription?.status !== 'active'" [class.accent]="t.subscription?.status === 'active'">
-                                                    {{ t.subscription?.plan?.name || 'No plan' }}
-                                                </span>
-                                            </td>
-                                            <td class="cell-sub">{{ (t.subscription?.endDate || '').slice(0, 10) }}</td>
-                                        </tr>
-                                    }
-                                </tbody>
-                            </table>
+            <div class="card">
+                <div class="card-head"><h2>Recent activity</h2></div>
+                <div class="card-body stack activity-list">
+                    @for (log of d.recentAudit; track log.id) {
+                        <div>
+                            <div class="tiny cell-strong">{{ label(log.action) }}</div>
+                            <div class="tiny muted">{{ log.actorName }} · {{ log.createdAt.slice(0, 16).replace('T', ' ') }}</div>
                         </div>
-                    </div>
-                </div>
-
-                <div class="card">
-                    <div class="card-head"><h2>Recent activity</h2></div>
-                    <div class="card-body stack">
-                        @for (log of d.recentAudit; track log.id) {
-                            <div>
-                                <div class="tiny cell-strong">{{ label(log.action) }}</div>
-                                <div class="tiny muted">{{ log.actorName }} · {{ log.createdAt.slice(0, 16).replace('T', ' ') }}</div>
-                            </div>
-                        } @empty {
-                            <div class="empty">No activity yet.</div>
-                        }
-                    </div>
+                    } @empty {
+                        <div class="empty">No activity yet.</div>
+                    }
                 </div>
             </div>
+
             }
         } @else if (!error()) {
             <div class="empty">Loading platform data...</div>

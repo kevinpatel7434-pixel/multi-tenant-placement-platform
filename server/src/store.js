@@ -26,6 +26,11 @@ export const db = {
   creditLedger: [], // every credit movement with the balance it left behind
   notifications: [], // one row per user-facing notification, newest last
   payments: [], // one row per successful payment, the source of every receipt
+  tempPasswords: [], // short-lived passwords a college generates for one student account
+  tickets: [], // support requests and complaints, with their thread and event log
+  // Who the platform's private action notices go to. Null means "the student who
+  // reported it"; a user id means that one person instead.
+  platformSettings: [{ id: 'default', notifyUserId: null, updatedAt: null, updatedBy: null }],
   assessments: new Map(), // token -> { id, userId, skillId, startedAt, expiresAt, issued }
   lastPicks: new Map(), // 'userId:skillId' -> the question indexes of that student's last paper
   attempts: [], // finished assessment attempts, newest last
@@ -60,6 +65,7 @@ export function resetMemory() {
   db.creditUnlocks = [];
   db.creditLedger = [];
   db.notifications = [];
+  db.tempPasswords = [];
   db.assessments.clear();
   db.lastPicks.clear();
   db.attempts = [];

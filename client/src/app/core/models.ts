@@ -92,6 +92,8 @@ export interface User {
     companyId?: string | null;
     /** This API's path for the photo bytes; null means the initials stand in. */
     photoUrl?: string | null;
+    /** Signed in with a college's temporary password: only setting a new one is allowed. */
+    mustSetPassword?: boolean;
 }
 
 export interface Session {

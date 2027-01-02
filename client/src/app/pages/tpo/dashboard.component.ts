@@ -187,93 +187,102 @@ import { morphAction } from '../../core/micro';
 
             @if (insights()) {
             <div class="split wide" style="margin-bottom: 14px">
-                <div class="card">
-                    <div class="card-head">
-                        <div>
-                            <h2>Placement package distribution</h2>
-                            <div class="card-title-note">Offers extended, grouped by CTC in LPA</div>
+                <div class="col">
+                    <div class="card">
+                        <div class="card-head">
+                            <div>
+                                <h2>Placement package distribution</h2>
+                                <div class="card-title-note">Offers extended, grouped by CTC in LPA</div>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <app-bar-chart [data]="distribution()" unit=" offers"></app-bar-chart>
                         </div>
                     </div>
-                    <div class="card-body">
-                        <app-bar-chart [data]="distribution()" unit=" offers"></app-bar-chart>
-                    </div>
-                </div>
-
-                <div class="card flush">
-                    <div class="card-head"><h2>Placement status overview</h2></div>
-                    <div class="card-body" style="padding-bottom: 6px">
-                        <app-donut [value]="data.totals.placementRate" label="Placed" caption="Placed"></app-donut>
-                        <div class="inline" style="justify-content: center; gap: 14px; margin-top: 4px">
-                            <span class="tiny muted">{{ data.totals.placed }} placed</span>
-                            <span class="tiny muted">{{ data.totals.students - data.totals.placed }} in progress</span>
+                    <div class="card">
+                        <div class="card-head"><h2>Skill gap: employer demand vs verified students</h2></div>
+                        <div class="card-body flush">
+                            <div class="table-wrap"><table class="table">
+                                <thead><tr><th>Skill</th><th>Category</th><th class="num">Open drives</th><th class="num">Verified</th><th class="num">Gap</th></tr></thead>
+                                <tbody>
+                                    @for (row of data.skillGap; track row.skill) {
+                                        <tr>
+                                            <td class="cell-strong">{{ row.skill }}</td>
+                                            <td class="cell-sub">{{ row.category }}</td>
+                                            <td class="num">{{ row.demand }}</td>
+                                            <td class="num">{{ row.supply }}</td>
+                                            <td class="num"><span class="chip" [class.bad]="row.gap > 0" [class.ok]="row.gap <= 0">{{ row.gap > 0 ? '+' + row.gap : row.gap }}</span></td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table></div>
                         </div>
                     </div>
-                    <div class="side-block">
-                        <div class="side-title">Department breakdown</div>
-                        @for (row of data.departments; track row.branch) {
-                            <div class="side-row">
-                                <span class="avatar">{{ row.branch.slice(0, 2) }}</span>
-                                <div style="flex: 1; min-width: 0">
-                                    <div class="tiny cell-strong">{{ row.branch }}</div>
-                                    <div class="meter" style="margin-top: 4px"><span [style.width.%]="row.rate"></span></div>
+                    <div class="card">
+                        <div class="card-head"><h2>Audit log</h2><span class="right chip">{{ logs().length }}</span></div>
+                        <div class="card-body stack">
+                            @for (log of logs().slice(0, 8); track log.id) {
+                                <div>
+                                    <div class="tiny cell-strong">{{ log.action.replace('.', ' · ') }}</div>
+                                    <div class="tiny muted">{{ log.actorName }} · {{ log.createdAt.slice(0, 16).replace('T', ' ') }}</div>
                                 </div>
-                                <span class="tiny mono">{{ row.rate }}%</span>
-                            </div>
-                        } @empty { <div class="empty">No departments yet.</div> }
+                            } @empty { <div class="empty">No entries yet.</div> }
+                        </div>
                     </div>
-                    <div class="side-block">
-                        <div class="side-title">Top recruiters</div>
-                        @for (row of data.offersByCompany.slice(0, 3); track row.company) {
-                            <div class="side-row">
-                                <span class="avatar">{{ row.company.slice(0, 1) }}</span>
-                                <span class="tiny cell-strong" style="flex: 1">{{ row.company }}</span>
-                                <span class="chip accent">{{ row.count }} offer{{ row.count > 1 ? 's' : '' }}</span>
+                </div>
+                <div class="col">
+                    <div class="card flush">
+                        <div class="card-head"><h2>Placement status overview</h2></div>
+                        <div class="card-body" style="padding-bottom: 6px">
+                            <app-donut [value]="data.totals.placementRate" label="Placed" caption="Placed"></app-donut>
+                            <div class="inline" style="justify-content: center; gap: 14px; margin-top: 4px">
+                                <span class="tiny muted">{{ data.totals.placed }} placed</span>
+                                <span class="tiny muted">{{ data.totals.students - data.totals.placed }} in progress</span>
                             </div>
-                        } @empty { <div class="empty">No offers extended yet.</div> }
+                        </div>
+                        <div class="side-block">
+                            <div class="side-title">Department breakdown</div>
+                            @for (row of data.departments; track row.branch) {
+                                <div class="side-row">
+                                    <span class="avatar">{{ row.branch.slice(0, 2) }}</span>
+                                    <div style="flex: 1; min-width: 0">
+                                        <div class="tiny cell-strong">{{ row.branch }}</div>
+                                        <div class="meter" style="margin-top: 4px"><span [style.width.%]="row.rate"></span></div>
+                                    </div>
+                                    <span class="tiny mono">{{ row.rate }}%</span>
+                                </div>
+                            } @empty { <div class="empty">No departments yet.</div> }
+                        </div>
+                        <div class="side-block">
+                            <div class="side-title">Top recruiters</div>
+                            @for (row of data.offersByCompany.slice(0, 3); track row.company) {
+                                <div class="side-row">
+                                    <span class="avatar">{{ row.company.slice(0, 1) }}</span>
+                                    <span class="tiny cell-strong" style="flex: 1">{{ row.company }}</span>
+                                    <span class="chip accent">{{ row.count }} offer{{ row.count > 1 ? 's' : '' }}</span>
+                                </div>
+                            } @empty { <div class="empty">No offers extended yet.</div> }
+                        </div>
+                        <div class="report-cta">
+                            <div class="side-title"><app-icon name="export"></app-icon>Placement report</div>
+                            <p class="side-sub" style="margin-bottom: 8px">Every placement row for this college, ready to share with the principal.</p>
+                            <button type="button" class="btn block" (click)="exportCsv($event)">Get report</button>
+                        </div>
                     </div>
-                    <div class="report-cta">
-                        <div class="side-title"><app-icon name="export"></app-icon>Placement report</div>
-                        <p class="side-sub" style="margin-bottom: 8px">Every placement row for this college, ready to share with the principal.</p>
-                        <button type="button" class="btn block" (click)="exportCsv($event)">Get report</button>
+                    <div class="card">
+                        <div class="card-head"><h2>Pipeline funnel</h2></div>
+                        <div class="card-body stack">
+                            @for (row of data.funnel; track row.stage) {
+                                <div class="inline" style="justify-content: space-between">
+                                    <span class="tiny">{{ row.label }}</span>
+                                    <span class="chip">{{ row.count }}</span>
+                                </div>
+                            }
+                        </div>
                     </div>
                 </div>
             </div>
 
-            <div class="grid g2" style="margin-bottom: 14px">
-                <div class="card">
-                    <div class="card-head"><h2>Skill gap: employer demand vs verified students</h2></div>
-                    <div class="card-body flush">
-                        <div class="table-wrap"><table class="table">
-                            <thead><tr><th>Skill</th><th>Category</th><th class="num">Open drives</th><th class="num">Verified</th><th class="num">Gap</th></tr></thead>
-                            <tbody>
-                                @for (row of data.skillGap; track row.skill) {
-                                    <tr>
-                                        <td class="cell-strong">{{ row.skill }}</td>
-                                        <td class="cell-sub">{{ row.category }}</td>
-                                        <td class="num">{{ row.demand }}</td>
-                                        <td class="num">{{ row.supply }}</td>
-                                        <td class="num"><span class="chip" [class.bad]="row.gap > 0" [class.ok]="row.gap <= 0">{{ row.gap > 0 ? '+' + row.gap : row.gap }}</span></td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table></div>
-                    </div>
-                </div>
-
-                <div class="card">
-                    <div class="card-head"><h2>Pipeline funnel</h2></div>
-                    <div class="card-body stack">
-                        @for (row of data.funnel; track row.stage) {
-                            <div class="inline" style="justify-content: space-between">
-                                <span class="tiny">{{ row.label }}</span>
-                                <span class="chip">{{ row.count }}</span>
-                            </div>
-                        }
-                    </div>
-                </div>
-            </div>
-
-            <div class="split">
                 <div class="card">
                     <div class="card-head"><h2>Placement policy</h2><span class="right chip accent">settings_json</span></div>
                     <div class="card-body">
@@ -322,18 +331,6 @@ import { morphAction } from '../../core/micro';
                     </div>
                 </div>
 
-                <div class="card">
-                    <div class="card-head"><h2>Audit log</h2><span class="right chip">{{ logs().length }}</span></div>
-                    <div class="card-body stack">
-                        @for (log of logs().slice(0, 8); track log.id) {
-                            <div>
-                                <div class="tiny cell-strong">{{ log.action.replace('.', ' · ') }}</div>
-                                <div class="tiny muted">{{ log.actorName }} · {{ log.createdAt.slice(0, 16).replace('T', ' ') }}</div>
-                            </div>
-                        } @empty { <div class="empty">No entries yet.</div> }
-                    </div>
-                </div>
-            </div>
             }
         } @else if (!error()) {
             <div class="empty">Loading placement data...</div>

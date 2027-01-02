@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 /* One inline SVG icon set for the whole app: hand-drawn 24x24 paths, stroked
    with currentColor at 1.75 so an icon takes the colour of the button or nav
    link it sits in. No icon library and no icon font. */
-export type StrokeIconName = 'dashboard' | 'students' | 'drives' | 'verification' | 'pipeline' | 'plans' | 'profile' | 'skills' | 'jobboard' | 'applications' | 'applicants' | 'colleges' | 'upload' | 'download' | 'export' | 'add' | 'delete' | 'edit' | 'save' | 'signout' | 'signin' | 'sun' | 'moon' | 'view' | 'open' | 'replace' | 'submit' | 'check' | 'close' | 'arrowright' | 'arrowup' | 'arrowdown' | 'clock' | 'play' | 'star' | 'ban' | 'refresh' | 'checkcircle' | 'search' | 'bell' | 'menu';
+export type StrokeIconName = 'dashboard' | 'students' | 'drives' | 'verification' | 'pipeline' | 'plans' | 'profile' | 'skills' | 'jobboard' | 'applications' | 'applicants' | 'colleges' | 'upload' | 'download' | 'export' | 'add' | 'delete' | 'edit' | 'save' | 'signout' | 'signin' | 'sun' | 'moon' | 'view' | 'open' | 'replace' | 'submit' | 'check' | 'close' | 'arrowright' | 'arrowup' | 'arrowdown' | 'clock' | 'play' | 'star' | 'ban' | 'refresh' | 'checkcircle' | 'search' | 'bell' | 'menu' | 'help';
 
 /* The quick-action row on a phone uses a second family: two-tone glyphs drawn on the same
    24x24 grid, one filled silhouette at a fifth of the ink plus one solid shape, and an
@@ -115,6 +115,11 @@ const ICONS: Record<StrokeIconName, string[]> = {
         'M4 7h16',
         'M4 12h16',
         'M4 17h16',
+    ],
+    help: [
+        'M20.2 14.2a3.1 3.1 0 0 1-3.1 3.1H9.4L5 20.6V7.9a3.1 3.1 0 0 1 3.1-3.1h9a3.1 3.1 0 0 1 3.1 3.1z',
+        'M9.9 8.5a2.2 2.2 0 1 1 3 2.1c-.6.3-.9.7-.9 1.4',
+        'M12 14.3h.01',
     ],
     bell: [
         'M18 8.5a6 6 0 1 0-12 0c0 5.2-1.6 6.5-1.6 6.5h15.2S18 13.7 18 8.5',

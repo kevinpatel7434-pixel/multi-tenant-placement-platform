@@ -76,8 +76,8 @@ import { RegisterComponent } from '../register/register.component';
                 </div>
 
                 <div class="field">
-                    <label class="label" for="email">Email</label>
-                    <input id="email" class="input" name="email" [(ngModel)]="email" autocomplete="username" placeholder="you@college.edu" />
+                    <label class="label" for="email">Email or roll number</label>
+                    <input id="email" class="input" name="email" [(ngModel)]="email" autocomplete="username" placeholder="you@college.edu or TIT2027001" />
                 </div>
                 <div class="field">
                     <label class="label" for="password">Password</label>
@@ -194,8 +194,8 @@ export class LoginComponent implements OnInit {
     useCode(): void {
         const email = this.email.trim().toLowerCase();
         this.error.set('');
-        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
-            this.error.set('Type your email above first, then choose "Use a code instead".');
+        if (!email) {
+            this.error.set('Type your email or roll number above first, then choose "Use a code instead".');
             return;
         }
         this.codePurpose = 'login';
@@ -250,13 +250,17 @@ export class LoginComponent implements OnInit {
 
     submit(): void {
         if (!this.email || !this.password) {
-            this.error.set('Enter your email and password, or open a demo view.');
+            this.error.set('Enter your email or roll number and your password, or open a demo view.');
             return;
         }
         this.busy.set(true);
         this.error.set('');
         this.auth.login(this.email.trim(), this.password).subscribe({
-            next: (session) => this.router.navigateByUrl(this.target(session)),
+            next: (session) => {
+                // A temporary password only opens the set-a-new-password screen.
+                if (session?.user?.mustSetPassword) { this.router.navigateByUrl('/set-password'); return; }
+                this.router.navigateByUrl(this.target(session));
+            },
             error: (err) => {
                 this.busy.set(false);
                 // A college that never confirmed its code: finish it here instead of

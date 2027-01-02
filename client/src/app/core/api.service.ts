@@ -141,6 +141,45 @@ export interface CollegeAnnouncement {
 }
 
 /** One line of a CSV import, with the reason it was refused when it was. */
+export interface ActivityRow {
+    id: string; name: string; email: string; status: string;
+    company?: string | null; companyId?: string | null; mentorStatus?: string; rate?: number | null;
+    warnings: number; warnedAt: string | null; moderationReason: string | null;
+    offersSent?: number; offersAccepted?: number; drives?: number;
+    sessions?: number; completed?: number; cancellations?: number; noShows?: number; reschedules30?: number;
+    complaints: number; moneyComplaints?: number; openComplaints: number;
+    reports: { id: string; subject: string; status: string; category: string; createdAt: string; raisedByName: string }[];
+    flags: string[]; flagged: boolean;
+    role?: 'recruiter' | 'mentor';
+}
+export interface ActivityResponse {
+    recruiters: ActivityRow[]; mentors: ActivityRow[]; flagged: ActivityRow[];
+    flaggedCount: number; actions: string[];
+}
+
+export interface TicketCategory { id: string; label: string; audience: 'college' | 'admin'; about: string; }
+export interface TicketMessage { id: string; authorUserId: string; authorName: string; authorRole: string; body: string; kind: string; createdAt: string; }
+export interface TicketEvent { id: string; at: string; actorUserId: string | null; actorName: string; actorRole: string | null; action: string; note: string; }
+export interface Ticket {
+    id: string; tenantId: string | null; tenantName: string;
+    raisedByUserId: string; raisedByName: string; raisedByRole: string;
+    category: string; categoryLabel: string; audience: 'college' | 'admin';
+    priority?: 'normal' | 'high';
+    actionTaken?: { action: string; at: string; label: string; by: string } | null;
+    subject: string; detail: string;
+    aboutType: string; aboutId: string | null; aboutLabel: string;
+    status: 'open' | 'in_progress' | 'resolved';
+    messages: TicketMessage[]; events: TicketEvent[];
+    createdAt: string; updatedAt: string; resolvedAt: string | null; resolvedBy: string | null;
+}
+export interface TicketLookups {
+    colleges: { id: string; name: string }[];
+    recruiters: { id: string; label: string }[];
+    mentors: { id: string; label: string }[];
+    jobs: { id: string; label: string }[];
+    applications: { id: string; label: string }[];
+}
+
 export interface BulkStudentResult {
     line: number; rollNo: string; name: string; ok: boolean; error: string | null; tempPassword?: string;
 }
@@ -300,6 +339,50 @@ export class ApiService {
         return this.post(`/admin/companies/${id}/verify`, { status });
     }
 
+    // ---------------------------------------------------------------- recruiter and mentor activity
+    notifyPerson(): Observable<{ userId: string | null; name: string | null; email?: string | null; role?: string | null }> {
+        return this.get('/admin/notify-person');
+    }
+    setNotifyPerson(userId: string | null): Observable<{ ok: boolean; userId: string | null; name?: string; message: string }> {
+        return this.http.put<{ ok: boolean; userId: string | null; name?: string; message: string }>(this.base + '/admin/notify-person', { userId });
+    }
+    adminActivity(): Observable<ActivityResponse> { return this.get('/admin/activity'); }
+    moderateUser(userId: string, action: 'warn' | 'suspend' | 'block', note: string):
+        Observable<{ ok: boolean; user: { id: string; name: string; status: string; warnings: number }; message: string }> {
+        return this.post(`/admin/moderation/${userId}`, { action, note });
+    }
+    rescheduleBooking(bookingId: string, startsAt: string, reason: string): Observable<{ booking: Booking }> {
+        return this.post(`/mentors/bookings/${bookingId}/reschedule`, { startsAt, reason });
+    }
+
+    // ---------------------------------------------------------------- support tickets
+    ticketCategories(): Observable<{ categories: TicketCategory[]; statuses: string[] }> {
+        return this.get('/tickets/categories');
+    }
+    ticketLookups(): Observable<TicketLookups> { return this.get('/tickets/lookups'); }
+    tickets(params: { status?: string; category?: string; tenantId?: string } = {}):
+        Observable<{ tickets: Ticket[]; counts: Record<string, number>; categories: TicketCategory[]; statuses: string[]; scope: string }> {
+        const q = new URLSearchParams();
+        if (params.status) q.set('status', params.status);
+        if (params.category) q.set('category', params.category);
+        if (params.tenantId) q.set('tenantId', params.tenantId);
+        const qs = q.toString();
+        return this.get('/tickets' + (qs ? '?' + qs : ''));
+    }
+    ticket(id: string): Observable<{ ticket: Ticket; canReply: boolean; canResolve: boolean }> {
+        return this.get(`/tickets/${id}`);
+    }
+    createTicket(body: { category: string; subject: string; detail: string; aboutType?: string; aboutId?: string }):
+        Observable<{ ticket: Ticket; message: string }> {
+        return this.post('/tickets', body);
+    }
+    replyTicket(id: string, body: string): Observable<{ ticket: Ticket }> {
+        return this.post(`/tickets/${id}/reply`, { body });
+    }
+    setTicketStatus(id: string, status: string): Observable<{ ticket: Ticket }> {
+        return this.patch(`/tickets/${id}/status`, { status });
+    }
+
     // a mentor's view of the student coming to a session, and the student's rating of it
     bookingStudent(bookingId: string): Observable<{ student: MentorStudentView; booking: Booking }> {
         return this.get(`/mentors/bookings/${bookingId}/student`);
@@ -310,23 +393,38 @@ export class ApiService {
     }
     logout(): Observable<{ ok: boolean }> { return this.post('/auth/logout'); }
     forgotPassword(email: string, tenantId?: string): Observable<{ ok: boolean; message: string; delivery: 'email' | 'console' }> {
-        return this.post('/auth/forgot-password', { email, tenantId });
+        return this.post('/auth/forgot-password', { email, identifier: email, tenantId });
     }
 
     /** A six-digit code by email. `purpose` is 'register', 'reset' or 'login'. */
     requestOtp(email: string, purpose: 'register' | 'reset' | 'login') {
-        return this.post('/auth/otp/request', { email, purpose });
+        return this.post('/auth/otp/request', { email, identifier: email, purpose });
     }
 
     /** Checks the code. A 'reset' code answers with a one-use resetToken. */
     verifyOtp(email: string, purpose: 'register' | 'reset' | 'login', code: string) {
-        return this.post('/auth/otp/verify', { email, purpose, code });
+        return this.post('/auth/otp/verify', { email, identifier: email, purpose, code });
     }
     resetTokenInfo(token: string): Observable<{ valid: boolean; email: string | null }> {
         return this.get('/auth/reset-password', { token });
     }
     resetPassword(token: string, password: string): Observable<{ ok: boolean; message: string }> {
         return this.post('/auth/reset-password', { token, password });
+    }
+
+    /** The college adds or changes a student's email address. */
+    setStudentEmail(studentId: string, email: string): Observable<{ student: Student; message: string }> {
+        return this.patch(`/tpo/students/${studentId}/email`, { email });
+    }
+
+    /** A college generates a five-minute, one-use password for one student. */
+    tempPassword(studentId: string): Observable<{ id: string; password: string; expiresAt: string; expiresInSeconds: number; studentName: string; studentEmail: string; note: string }> {
+        return this.post(`/students/${studentId}/temp-password`, {});
+    }
+
+    /** Sets the real password after a temporary one was used. */
+    setPassword(password: string): Observable<{ ok: boolean; message: string }> {
+        return this.post('/auth/set-password', { password });
     }
     publicTenants(): Observable<{ tenants: Tenant[] }> { return this.get('/public/tenants'); }
 

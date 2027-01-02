@@ -89,7 +89,7 @@ import { AssetCacheService } from '../../core/asset-cache.service';
 
         @if (tab() === 'students') {
         <div class="toolbar">
-            <input class="input" placeholder="Search name or roll number" [ngModel]="query()" (ngModelChange)="query.set($event)" name="query" />
+            <input class="input" style="min-width: 232px" placeholder="Search name or roll no." [ngModel]="query()" (ngModelChange)="query.set($event)" name="query" />
             <select class="select" [ngModel]="branch()" (ngModelChange)="branch.set($event)" name="branch">
                 <option value="">All branches</option>
                 @for (b of branches(); track b) { <option [value]="b">{{ b }}</option> }
@@ -101,8 +101,12 @@ import { AssetCacheService } from '../../core/asset-cache.service';
 
         <div class="card">
             <div class="card-body flush">
-                <div class="table-wrap">
+                <div class="table-wrap students-table-wrap">
                     <table class="table table--students">
+                        <colgroup>
+                            <col style="width: 190px" /><col style="width: 76px" /><col style="width: 56px" /><col style="width: 90px" />
+                            <col /><col style="width: 98px" /><col style="width: 52px" /><col style="width: 326px" />
+                        </colgroup>
                         <thead>
                             <tr><th>Student</th><th>Branch</th><th class="num">CGPA</th><th class="num">Backlogs</th><th>Verified skills</th><th>Readiness</th><th class="num">Apps</th><th>Profile</th></tr>
                         </thead>
@@ -114,7 +118,10 @@ import { AssetCacheService } from '../../core/asset-cache.service';
                                             <app-avatar [name]="s.name || ''" [photo]="s.photoUrl" [size]="30" />
                                             <div>
                                                 <div class="cell-strong">{{ s.name }}</div>
-                                                <div class="cell-sub">{{ s.rollNo }} · {{ s.email }}</div>
+                                                <div class="cell-sub">
+                                                    {{ s.rollNo }} ·
+                                                    <button type="button" class="linkish email-link" (click)="openEmail(s)" [title]="s.email ? 'Change this email' : 'Add an email for this student'">{{ s.email || 'Add email' }}</button>
+                                                </div>
                                             </div>
                                         </div>
                                     </td>
@@ -135,17 +142,22 @@ import { AssetCacheService } from '../../core/asset-cache.service';
                                         </div>
                                     </td>
                                     <td class="num">{{ s.applications }}</td>
-                                    <td>
-                                        <div class="inline">
+                                    <td class="row-actions-cell">
+                                        <div class="inline row-actions">
                                             <button type="button" class="btn sm ghost" (click)="toggleProfile(s)">
                                                 <app-icon [name]="s.profileVerified ? 'checkcircle' : 'check'"></app-icon>{{ s.profileVerified ? 'Verified' : 'Verify' }}
                                             </button>
-                                            @if (s.resume) {
-                                                <button type="button" class="btn sm ghost" (click)="openResume(s)"><app-icon name="view"></app-icon>Resume</button>
-                                            } @else {
-                                                <span class="cell-sub">No resume</span>
-                                            }
+                                            <button type="button" class="btn sm ghost" (click)="makeTempPassword(s)" [disabled]="tempBusy() === s.id">
+                                                <app-icon name="clock"></app-icon>{{ tempBusy() === s.id ? 'Making...' : 'Temp password' }}
+                                            </button>
+                                            <button type="button" class="btn sm ghost icon-only" (click)="openResume(s)" [disabled]="!s.resume"
+                                                [title]="s.resume ? 'Open resume' : 'No resume uploaded'" [attr.aria-label]="s.resume ? 'Open resume' : 'No resume uploaded'">
+                                                <app-icon name="view"></app-icon>
+                                            </button>
                                         </div>
+                                        <button type="button" class="btn sm ghost row-more" (click)="actionsFor.set(s)" aria-label="Student actions">
+                                            <app-icon name="menu"></app-icon>
+                                        </button>
                                     </td>
                                 </tr>
                             } @empty {
@@ -154,8 +166,130 @@ import { AssetCacheService } from '../../core/asset-cache.service';
                         </tbody>
                     </table>
                 </div>
+                <div class="s-cards">
+                    @for (s of filtered(); track s.id) {
+                        <div class="s-card">
+                            <div class="s-card-top">
+                                <app-avatar [name]="s.name || ''" [photo]="s.photoUrl" [size]="34" />
+                                <div class="s-card-id">
+                                    <div class="cell-strong">{{ s.name }}</div>
+                                    <div class="cell-sub">
+                                        {{ s.rollNo }} ·
+                                        <button type="button" class="linkish email-link" (click)="openEmail(s)" [title]="s.email ? 'Change this email' : 'Add an email for this student'">{{ s.email || 'Add email' }}</button>
+                                    </div>
+                                </div>
+                                <button type="button" class="btn sm ghost" (click)="actionsFor.set(s)" aria-label="Student actions"><app-icon name="menu"></app-icon></button>
+                            </div>
+                            <div class="s-card-grid">
+                                <div><span class="s-k">Branch</span><span class="s-v">{{ s.branch }}</span></div>
+                                <div><span class="s-k">CGPA</span><span class="s-v">{{ s.cgpa }}</span></div>
+                                <div><span class="s-k">Backlogs</span><span class="s-v">{{ s.backlogs }}</span></div>
+                                <div><span class="s-k">Apps</span><span class="s-v">{{ s.applications }}</span></div>
+                            </div>
+                            <div class="s-card-meter">
+                                <span class="s-k">Readiness</span>
+                                <div class="meter" [class.ok]="s.readiness.score >= 70" [class.warn]="s.readiness.score < 50"><span [style.width.%]="s.readiness.score"></span></div>
+                                <span class="tiny mono">{{ s.readiness.score }}</span>
+                            </div>
+                            <div class="inline" style="flex-wrap: wrap">
+                                @for (badge of s.skills.filter(verifiedFilter); track badge.id) {
+                                    <span class="chip ok">{{ badge.skillName }}{{ badge.score ? ' ' + badge.score : '' }}</span>
+                                } @empty { <span class="cell-sub">No verified skills yet</span> }
+                            </div>
+                        </div>
+                    } @empty {
+                        @if (loading()) { <app-skeleton kind="rows" [count]="4" /> } @else { <div class="empty">No student matches those filters.</div> }
+                    }
+                </div>
             </div>
         </div>
+        }
+
+        @if (actionsFor(); as a) {
+            <button type="button" class="panel-scrim" aria-label="Close" (click)="actionsFor.set(null)"></button>
+            <div class="card row-sheet" role="dialog" aria-label="Student actions">
+                <div class="card-head">
+                    <div>
+                        <h2>{{ a.name }}</h2>
+                        <div class="card-title-note">{{ a.rollNo }} · {{ a.email }}</div>
+                    </div>
+                    <button type="button" class="btn ghost sm" (click)="actionsFor.set(null)"><app-icon name="close"></app-icon></button>
+                </div>
+                <div class="card-body row-sheet-actions">
+                    <button type="button" class="btn ghost" (click)="actionsFor.set(null); toggleProfile(a)">
+                        <app-icon [name]="a.profileVerified ? 'checkcircle' : 'check'"></app-icon>{{ a.profileVerified ? 'Profile verified' : 'Verify profile' }}
+                    </button>
+                    <button type="button" class="btn ghost" (click)="actionsFor.set(null); makeTempPassword(a)">
+                        <app-icon name="clock"></app-icon>Temp password
+                    </button>
+                    @if (a.resume) {
+                        <button type="button" class="btn ghost" (click)="actionsFor.set(null); openResume(a)">
+                            <app-icon name="view"></app-icon>Open resume
+                        </button>
+                    }
+                </div>
+            </div>
+        }
+
+        @if (emailFor(); as e) {
+            <button type="button" class="panel-scrim" aria-label="Close" (click)="closeEmail()"></button>
+            <div class="card email-card" role="dialog" aria-label="Student email">
+                <div class="card-head">
+                    <div>
+                        <h2>{{ e.email ? 'Change email' : 'Add email' }}</h2>
+                        <div class="card-title-note">{{ e.name }} · {{ e.rollNo }}</div>
+                    </div>
+                    <button type="button" class="btn ghost sm" (click)="closeEmail()"><app-icon name="close"></app-icon></button>
+                </div>
+                <div class="card-body">
+                    <p class="tiny muted" style="margin-bottom: 12px">
+                        Codes and password links go to this address. Without one, the student signs in with their roll number and a
+                        temporary password from the placement cell.
+                    </p>
+                    <div class="field">
+                        <label class="label" for="student-email">Email address</label>
+                        <input id="student-email" class="input" name="studentEmail" type="email" [(ngModel)]="emailDraft" placeholder="student@college.edu" (keyup.enter)="saveEmail()" />
+                    </div>
+                    @if (emailError()) { <div class="notice bad" style="margin-bottom: 12px">{{ emailError() }}</div> }
+                    <div class="inline" style="justify-content: flex-end; gap: 8px">
+                        <button type="button" class="btn ghost" (click)="closeEmail()">Cancel</button>
+                        <button type="button" class="btn" [disabled]="emailBusy()" (click)="saveEmail()">{{ emailBusy() ? 'Saving...' : 'Save email' }}</button>
+                    </div>
+                </div>
+            </div>
+        }
+
+        @if (tempFor()) {
+            <button type="button" class="panel-scrim" aria-label="Close" (click)="closeTemp()"></button>
+            <div class="card temp-card" role="dialog" aria-label="Temporary password">
+                <div class="card-head">
+                    <div>
+                        <h2>Temporary password</h2>
+                        <div class="card-title-note">{{ tempFor()?.name }} · {{ tempFor()?.email }}</div>
+                    </div>
+                    <button type="button" class="btn ghost sm" (click)="closeTemp()"><app-icon name="close"></app-icon></button>
+                </div>
+                <div class="card-body">
+                    @if (tempError()) { <div class="notice bad" style="margin-bottom: 12px">{{ tempError() }}</div> }
+                    @if (tempResult(); as t) {
+                        <p class="muted" style="margin: 0 0 10px">Read this to the student. It is shown once and cannot be looked up again.</p>
+                        <div class="temp-pass">
+                            <code>{{ t.password }}</code>
+                            <button type="button" class="btn sm" (click)="copyTemp(t.password)">
+                                <app-icon [name]="copied() ? 'check' : 'export'"></app-icon>{{ copied() ? 'Copied' : 'Copy' }}
+                            </button>
+                        </div>
+                        <div class="temp-meta">
+                            <span class="chip" [class.bad]="tempLeft() <= 0" [class.warn]="tempLeft() > 0 && tempLeft() <= 60">
+                                {{ tempLeft() > 0 ? 'Dies in ' + tempClock() : 'Expired' }}
+                            </span>
+                            <span class="tiny muted">Works once. The student must set a new password straight after signing in.</span>
+                        </div>
+                    } @else {
+                        <p class="muted" style="margin: 0">Making a password for this account...</p>
+                    }
+                </div>
+            </div>
         }
 
         @if (tab() === 'add') {
@@ -185,9 +319,9 @@ import { AssetCacheService } from '../../core/asset-cache.service';
                     </div>
                     <div class="row">
                         <div class="field">
-                            <label class="label">Email</label>
+                            <label class="label">Email <span class="tiny muted">(optional)</span></label>
                             <input class="input" [(ngModel)]="fresh.email" name="aemail" placeholder="riya@tapi.edu" />
-                            <p class="tiny muted" style="margin-top: 5px">The sign-in address for the student.</p>
+                            <p class="tiny muted" style="margin-top: 5px">The sign-in address for the student. Leave it blank if the student has none: they sign in with their roll number and a temporary password, and you can add the email here later.</p>
                         </div>
                         <div class="field">
                             <label class="label">Starting password <span class="tiny muted">(optional)</span></label>
@@ -264,6 +398,19 @@ export class TpoStudentsComponent implements OnInit {
     readonly formBranches = ['CSE', 'IT', 'ECE', 'MECH', 'CIVIL', 'DESIGN', 'BCOM', 'BBA'];
     fresh = { name: '', rollNo: '', branch: 'CSE', gradYear: 2027, cgpa: 7.5, backlogs: 0, email: '', password: '' };
     readonly adding = signal(false);
+    // A college can hand one student a five-minute password from their row.
+    readonly actionsFor = signal<Student | null>(null);
+    readonly emailFor = signal<Student | null>(null);
+    readonly emailBusy = signal(false);
+    readonly emailError = signal('');
+    emailDraft = '';
+    readonly tempFor = signal<Student | null>(null);
+    readonly tempResult = signal<{ id: string; password: string; expiresAt: string; expiresInSeconds: number; studentName: string; studentEmail: string; note: string } | null>(null);
+    readonly tempBusy = signal<string | null>(null);
+    readonly tempError = signal('');
+    readonly tempLeft = signal(0);
+    readonly copied = signal(false);
+    private tempTimer: ReturnType<typeof setInterval> | null = null;
     readonly addedLine = signal('');
     readonly importing = signal(false);
     readonly fileName = signal('');
@@ -442,4 +589,85 @@ export class TpoStudentsComponent implements OnInit {
             error: (err) => this.error.set(errorText(err)),
         });
     }
+    /** The college adds or changes the address a student's codes go to. */
+    openEmail(s: Student): void {
+        this.emailFor.set(s);
+        this.emailDraft = s.email || '';
+        this.emailError.set('');
+    }
+
+    closeEmail(): void {
+        this.emailFor.set(null);
+        this.emailDraft = '';
+        this.emailError.set('');
+    }
+
+    saveEmail(): void {
+        const student = this.emailFor();
+        if (!student) return;
+        const email = this.emailDraft.trim();
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+            this.emailError.set('Enter a valid email address, like riya@tapi.edu.');
+            return;
+        }
+        this.emailBusy.set(true);
+        this.emailError.set('');
+        this.api.setStudentEmail(student.id, email).subscribe({
+            next: (res) => {
+                this.emailBusy.set(false);
+                this.students.set(this.students().map((row) => (row.id === student.id ? res.student : row)));
+                this.closeEmail();
+                this.message.set(res.message || 'Email saved.');
+                setTimeout(() => this.message.set(''), 4000);
+            },
+            error: (err) => { this.emailBusy.set(false); this.emailError.set(errorText(err)); },
+        });
+    }
+
+    /** Generates the five-minute password and starts its countdown. */
+    makeTempPassword(student: Student): void {
+        this.tempFor.set(student);
+        this.tempResult.set(null);
+        this.tempError.set('');
+        this.copied.set(false);
+        this.tempBusy.set(student.id);
+        this.api.tempPassword(student.id).subscribe({
+            next: (res) => {
+                this.tempBusy.set(null);
+                this.tempResult.set(res);
+                this.startCountdown(res.expiresAt);
+            },
+            error: (err) => { this.tempBusy.set(null); this.tempError.set(errorText(err)); },
+        });
+    }
+
+    closeTemp(): void {
+        this.tempFor.set(null);
+        this.tempResult.set(null);
+        this.tempError.set('');
+        if (this.tempTimer) { clearInterval(this.tempTimer); this.tempTimer = null; }
+    }
+
+    tempClock(): string {
+        const left = Math.max(0, this.tempLeft());
+        const m = Math.floor(left / 60);
+        const s = left % 60;
+        return `${m}:${String(s).padStart(2, '0')}`;
+    }
+
+    copyTemp(text: string): void {
+        navigator.clipboard?.writeText(text).then(() => {
+            this.copied.set(true);
+            setTimeout(() => this.copied.set(false), 1800);
+        }).catch(() => undefined);
+    }
+
+    private startCountdown(expiresAt: string): void {
+        if (this.tempTimer) clearInterval(this.tempTimer);
+        const end = new Date(expiresAt).getTime();
+        const tick = () => this.tempLeft.set(Math.max(0, Math.round((end - Date.now()) / 1000)));
+        tick();
+        this.tempTimer = setInterval(tick, 1000);
+    }
+
 }

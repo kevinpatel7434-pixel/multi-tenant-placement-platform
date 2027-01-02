@@ -81,6 +81,8 @@ export class AppComponent {
             document.querySelectorAll('.table-wrap').forEach((wrap) => {
                 const el = wrap as HTMLElement;
                 if (el.hasAttribute('data-tight')) return;
+                // The students table keeps its own column widths; squashing it clips labels.
+                if (el.querySelector('.table--students, .table--activity, .table--attention, .table--colleges')) return;
                 if (el.scrollWidth - el.clientWidth > 1) el.setAttribute('data-tight', '1');
             });
         };

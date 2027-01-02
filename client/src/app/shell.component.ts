@@ -505,6 +505,8 @@ export class ShellComponent implements OnInit {
     }
 
     ngOnInit(): void {
+        // A session opened with a temporary password cannot wander into the app.
+        if (this.auth.user()?.mustSetPassword) { this.router.navigateByUrl('/set-password'); }
         this.loadStages();
         this.loadBell();
         // The first paint has no NavigationEnd after data arrives, so run once more.

@@ -456,6 +456,112 @@ export function seed() {
     { id: nextId('rnd'), tenantId: 't-dumas', applicationId: 'app-13', stageName: 'technical', scheduledAt: iso(3, 14), interviewerName: 'Nikhil Rao', score: null, feedback: '', result: 'pending', mode: 'portfolio review', slots: [iso(3, 14), iso(4, 11)] },
   ];
 
+  // Support and complaint tickets: one college request worked by the cell and the
+  // platform together, one complaint that only the platform may see, one closed.
+  const seedNotify = (userId, n) => db.notifications.push({ id: nextId('ntf'), userId, tenantId: n.tenantId || null, title: n.title, body: n.body || '', kind: 'info', link: n.link || '', createdAt: new Date().toISOString(), readAt: null });
+  const ticket = (over) => {
+    const base = {
+      id: nextId('tkt'), tenantId: null, raisedByUserId: null, raisedByName: '', raisedByRole: 'student',
+      category: 'other', audience: 'admin', subject: '', detail: '',
+      aboutType: 'none', aboutId: null, aboutLabel: '', targetUserId: null,
+      status: 'open', messages: [], events: [], createdAt: iso(-3, 11), updatedAt: iso(-3, 11),
+      resolvedAt: null, resolvedBy: null,
+    };
+    const t = { ...base, ...over };
+    t.messages = t.messages.map((m) => ({ id: nextId('tmsg'), kind: m.kind || 'reply', ...m }));
+    t.events = t.events.map((e) => ({ id: nextId('tev'), ...e }));
+    return t;
+  };
+
+  const tktCgpa = ticket({
+    tenantId: 't-tapi', raisedByUserId: 'u-stu-1', raisedByName: 'Aarav Mehta', raisedByRole: 'student',
+    category: 'eligibility', audience: 'college',
+    subject: 'Marksheet approved but CGPA still shows pending',
+    detail: 'My marksheet was approved last week but the profile still says CGPA pending, and I cannot apply to two drives because of it. Roll number TIT2027001.',
+    aboutType: 'college', aboutId: 't-tapi', aboutLabel: 'Tapi Institute of Technology',
+    status: 'in_progress', createdAt: iso(-3, 11), updatedAt: iso(-1, 15),
+    messages: [
+      { authorUserId: 'u-stu-1', authorName: 'Aarav Mehta', authorRole: 'student', kind: 'detail', body: 'My marksheet was approved last week but the profile still says CGPA pending, and I cannot apply to two drives because of it. Roll number TIT2027001.', createdAt: iso(-3, 11) },
+      { authorUserId: 'u-tpo-t-tapi', authorName: 'Rakesh Mehta', authorRole: 'tpo', body: 'Checking this with the verification queue today. Your marksheet is in the approved list, so it should clear by evening.', createdAt: iso(-1, 15) },
+    ],
+    events: [
+      { at: iso(-3, 11), actorUserId: 'u-stu-1', actorName: 'Aarav Mehta', actorRole: 'student', action: 'created', note: 'Raised as "Eligibility or verification"' },
+      { at: iso(-1, 15), actorUserId: 'u-tpo-t-tapi', actorName: 'Rakesh Mehta', actorRole: 'tpo', action: 'replied', note: '' },
+    ],
+  });
+
+  const tktRecruiter = ticket({
+    tenantId: 't-tapi', raisedByUserId: 'u-stu-2', raisedByName: 'Diya Shah', raisedByRole: 'student',
+    category: 'recruiter_money', audience: 'admin', priority: 'high',
+    subject: 'Recruiter asked for a payment before the interview',
+    detail: 'The recruiter for the Nexa Analytics drive asked me on a call to pay 2,000 rupees for "profile processing" before the technical round. I have the chat screenshot if you need it.',
+    aboutType: 'recruiter', aboutId: 'u-rec-nexa', aboutLabel: 'Nikhil Rao · Nexa Analytics',
+    targetUserId: 'u-rec-nexa',
+    status: 'open', createdAt: iso(-2, 9), updatedAt: iso(-2, 9),
+    messages: [
+      { authorUserId: 'u-stu-2', authorName: 'Diya Shah', authorRole: 'student', kind: 'detail', body: 'The recruiter for the Nexa Analytics drive asked me on a call to pay 2,000 rupees for "profile processing" before the technical round. I have the chat screenshot if you need it.', createdAt: iso(-2, 9) },
+    ],
+    events: [{ at: iso(-2, 9), actorUserId: 'u-stu-2', actorName: 'Diya Shah', actorRole: 'student', action: 'created', note: 'Raised as "Complaint about a recruiter"' }],
+  });
+
+  const tktFees = ticket({
+    tenantId: 't-tapi', raisedByUserId: 'u-stu-4', raisedByName: 'Ishita Patel', raisedByRole: 'student',
+    category: 'fees', audience: 'college',
+    subject: 'Receipt for the placement fee is missing',
+    detail: 'I paid the placement fee on the 12th and the receipt is not showing in my payments page.',
+    aboutType: 'college', aboutId: 't-tapi', aboutLabel: 'Tapi Institute of Technology',
+    status: 'resolved', createdAt: iso(-9, 12), updatedAt: iso(-7, 10), resolvedAt: iso(-7, 10), resolvedBy: 'Rakesh Mehta',
+    messages: [
+      { authorUserId: 'u-stu-4', authorName: 'Ishita Patel', authorRole: 'student', kind: 'detail', body: 'I paid the placement fee on the 12th and the receipt is not showing in my payments page.', createdAt: iso(-9, 12) },
+      { authorUserId: 'u-tpo-t-tapi', authorName: 'Rakesh Mehta', authorRole: 'tpo', body: 'The payment came through on the 12th; the receipt is now in your payments page. Marking this resolved.', createdAt: iso(-7, 10) },
+    ],
+    events: [
+      { at: iso(-9, 12), actorUserId: 'u-stu-4', actorName: 'Ishita Patel', actorRole: 'student', action: 'created', note: 'Raised as "College fees or plan billing"' },
+      { at: iso(-7, 10), actorUserId: 'u-tpo-t-tapi', actorName: 'Rakesh Mehta', actorRole: 'tpo', action: 'replied', note: '' },
+      { at: iso(-7, 10), actorUserId: 'u-tpo-t-tapi', actorName: 'Rakesh Mehta', actorRole: 'tpo', action: 'status', note: 'Marked resolved' },
+    ],
+  });
+  const tktMentor = ticket({
+    tenantId: null, raisedByUserId: 'u-stu-2', raisedByName: 'Diya Shah', raisedByRole: 'student',
+    category: 'mentor_reschedule', audience: 'admin', priority: 'high',
+    subject: 'Mentor moved my session three times',
+    detail: 'I booked and paid for a session with Sneha Iyer and it has been moved three times, twice on the same day. I have not had the session yet.',
+    aboutType: 'mentor', aboutId: 'u-ment-1', aboutLabel: 'Sneha Iyer',
+    targetUserId: 'u-ment-1',
+    status: 'open', createdAt: iso(-1, 18), updatedAt: iso(-1, 18),
+    messages: [
+      { authorUserId: 'u-stu-2', authorName: 'Diya Shah', authorRole: 'student', kind: 'detail', body: 'I booked and paid for a session with Sneha Iyer and it has been moved three times, twice on the same day. I have not had the session yet.', createdAt: iso(-1, 18) },
+    ],
+    events: [{ at: iso(-1, 18), actorUserId: 'u-stu-2', actorName: 'Diya Shah', actorRole: 'student', action: 'created', note: 'Raised as "Mentor keeps rescheduling sessions"' }],
+  });
+  db.tickets.push(tktCgpa, tktRecruiter, tktFees, tktMentor);
+
+  // Mentor sessions, so the platform's activity panel counts real bookings. One mentor
+  // has moved a session three times in the last month, which flags the account.
+  const booking = (id, mentorId, studentUserId, startsAt, status, reschedules = [], extra = {}) => ({
+    id, tenantId: null, mentorId, studentUserId, slotId: `${mentorId}-${id}`,
+    startsAt, minutes: 45, amount: 900, currency: 'INR', status,
+    paymentRef: `SIM-PAY-${id}`, note: '', createdAt: startsAt,
+    studentJoinedAt: status === 'RELEASED' ? startsAt : null,
+    mentorJoinedAt: status === 'RELEASED' ? startsAt : null,
+    settledAt: status === 'RELEASED' ? startsAt : null, reason: extra.reason || null,
+    reschedules, ...extra,
+  });
+  db.bookings.push(
+    booking('bkg-seed-1', 'men-1', 'u-stu-2', iso(-10, 11), 'RELEASED', [
+      { at: iso(-14, 9), from: iso(-12, 11), to: iso(-10, 11), reason: 'Interview clash', by: 'Sneha Iyer' },
+      { at: iso(-11, 16), from: iso(-9, 11), to: iso(-10, 11), reason: 'Travel', by: 'Sneha Iyer' },
+      { at: iso(-6, 10), from: iso(-4, 15), to: iso(-3, 15), reason: 'Moved again', by: 'Sneha Iyer' },
+    ]),
+    booking('bkg-seed-2', 'men-1', 'u-stu-4', iso(-2, 16), 'CANCELLED', [], { reason: 'Student cancelled' }),
+    booking('bkg-seed-3', 'men-2', 'u-stu-1', iso(-8, 12), 'RELEASED', []),
+    booking('bkg-seed-4', 'men-2', 'u-stu-3', iso(3, 11), 'HELD', []),
+  );
+  seedNotify('u-tpo-t-tapi', { title: `New college request: ${tktCgpa.subject}`, body: 'Aarav Mehta raised "Eligibility or verification".', kind: 'info', link: `/support?ticket=${tktCgpa.id}`, tenantId: 't-tapi' });
+  seedNotify('u-admin', { title: `New college request: ${tktCgpa.subject}`, body: 'Aarav Mehta raised "Eligibility or verification".', kind: 'info', link: `/support?ticket=${tktCgpa.id}`, tenantId: 't-tapi' });
+  seedNotify('u-admin', { title: `New platform request: ${tktRecruiter.subject}`, body: 'Diya Shah raised "Recruiter asked for money after the offer".', kind: 'info', link: `/support?ticket=${tktRecruiter.id}`, tenantId: 't-tapi' });
+  seedNotify('u-admin', { title: `New platform request: ${tktMentor.subject}`, body: 'Diya Shah raised "Mentor keeps rescheduling sessions".', kind: 'info', link: `/support?ticket=${tktMentor.id}`, tenantId: null });
+
   audit({ tenantId: 't-tapi', actorUserId: 'u-tpo-t-tapi', action: 'drive.posted', entityType: 'drive', entityId: 'drv-1', metadata: { company: 'Zeta Systems', role: 'Backend Engineer' } });
   audit({ tenantId: 't-tapi', actorUserId: 'u-tpo-t-tapi', action: 'skill.verified', entityType: 'student_skill', entityId: 's-1', metadata: { skill: 'Python', student: 'Aarav Mehta' } });
   audit({ tenantId: 't-tapi', actorUserId: 'u-tpo-t-tapi', action: 'application.stage_changed', entityType: 'application', entityId: 'app-4', metadata: { from: 'offer_extended', to: 'offer_accepted', student: 'Meera Trivedi' } });

@@ -92,6 +92,16 @@ function authenticate(req, res, next) {
   if (tenant && tenant.status === 'suspended') {
     return res.status(403).json({ error: `${tenant.name} is suspended. Contact the platform administrator.` });
   }
+  // A temporary password gets the account as far as setting a real one, and no further.
+  if (user.mustSetPassword) {
+    const allowed = ['/auth/set-password', '/auth/me', '/auth/logout'];
+    if (!allowed.includes(req.path)) {
+      return res.status(403).json({
+        error: 'Set a new password before using the app. The temporary password cannot be kept.',
+        code: 'PASSWORD_SET_REQUIRED',
+      });
+    }
+  }
   req.user = user;
   req.tenant = tenant;
   req.tenantId = tenant ? tenant.id : null;
@@ -121,7 +131,7 @@ const publicTenant = (t) => ({
 });
 // photoUrl is this API's own path for the bytes; the stored asset (provider, public
 // id, any provider URL) never leaves the server.
-const publicUser = (u) => ({ id: u.id, role: u.role, email: u.email, name: u.name, tenantId: u.tenantId, companyId: u.companyId || null, photoUrl: photoHref(u) });
+const publicUser = (u) => ({ id: u.id, role: u.role, email: u.email, name: u.name, tenantId: u.tenantId, companyId: u.companyId || null, photoUrl: photoHref(u), mustSetPassword: Boolean(u.mustSetPassword) });
 const planOf = (tenantId) => {
   const sub = db.subscriptions.find((s) => s.tenantId === tenantId && ['active', 'trial'].includes(s.status)) || db.subscriptions.find((s) => s.tenantId === tenantId);
   return sub ? { ...sub, plan: findPlan(sub.planId) } : null;
@@ -279,10 +289,31 @@ api.get('/public/tenants', (_req, res) => {
   res.json({ tenants: db.tenants.map(publicTenant) });
 });
 
-api.post('/auth/login', (req, res) => {
+
+// ---------------------------------------------------------------- sign-in identifiers
+// An account signs in with its email, or - for a student the college enrolled without
+// one - with its roll number, which is unique inside a college. Every email-code route
+// resolves the identifier through here first, so a no-email account is told plainly
+// that no code can reach it instead of being promised one.
+const NO_EMAIL_MESSAGE = 'This account has no email on file, so a code cannot be sent to it. Ask your college for a temporary password.';
+
+function accountsForIdentifier(raw, tenantId = null) {
+  const key = clean(raw).toLowerCase();
+  if (!key) return { users: [], email: '' };
+  if (key.includes('@')) {
+    const users = db.users.filter((u) => (u.email || '').toLowerCase() === key && (!tenantId || u.tenantId === tenantId));
+    return { users, email: key };
+  }
+  const rolls = db.students.filter((s) => s.rollNo.toUpperCase() === key.toUpperCase() && (!tenantId || s.tenantId === tenantId));
+  const users = rolls.map((s) => findUser(s.userId)).filter(Boolean);
+  const withEmail = users.find((u) => u.email);
+  return { users, email: withEmail ? withEmail.email.toLowerCase() : '' };
+}
+
+api.post('/auth/login', async (req, res) => {
   const { email, password } = req.body || {};
-  if (!email || !password) return res.status(400).json({ error: 'Email and password are required' });
-  const key = String(email).toLowerCase();
+  if (!email || !password) return res.status(400).json({ error: 'Enter your email or roll number, and your password' });
+  const key = String(email).trim().toLowerCase();
   const attempt = db.loginAttempts.get(key);
   if (attempt && attempt.lockedUntil > Date.now()) {
     return res.status(429).json({ error: 'Too many failed attempts. Try again in a few minutes.' });
@@ -291,12 +322,82 @@ api.post('/auth/login', (req, res) => {
   // is a candidate and the password decides which one is signing in. An optional
   // tenantId narrows it further when the caller knows the college.
   const tenantHint = req.body?.tenantId ? String(req.body.tenantId) : null;
-  const candidates = db.users.filter((u) => u.email.toLowerCase() === key && (!tenantHint || u.tenantId === tenantHint));
+  // The form's one identifier field takes an email or a student's roll number.
+  let candidates = accountsForIdentifier(key, tenantHint).users;
+  // A password changed by another serverless instance is only in the database, so the
+  // sign-in check reads the account rows from there and refreshes this instance's copy.
+  if (persistence?.readUsersByEmail) {
+    try {
+      const fresh = (await persistence.readUsersByEmail(key)) || [];
+      if (fresh.length) {
+        candidates = fresh.filter((u) => !tenantHint || u.tenantId === tenantHint);
+        for (const row of fresh) {
+          const at = db.users.findIndex((u) => u.id === row.id);
+          if (at >= 0) db.users[at] = { ...db.users[at], ...row };
+        }
+      }
+    } catch { /* database unavailable: fall back to the working copy */ }
+  }
+  // A roll-number sign-in has no address to look up, so refresh by account id.
+  if (persistence?.readUserByIdFresh) {
+    for (const cand of candidates) {
+      try {
+        const freshRow = await persistence.readUserByIdFresh(cand.id);
+        if (freshRow) Object.assign(cand, freshRow);
+      } catch { /* keep the working copy */ }
+    }
+  }
   const user = candidates.find((u) => verifyPassword(password, u.passwordHash));
+
+  // A college can hand one student a five-minute password when their own is stuck.
+  // The row lives in the database, is burned on first use, and only opens the
+  // set-a-new-password screen.
+  let tempUser = null;
+  let tempRow = null;
+  let tempGone = false;
+  if (!user) {
+    for (const cand of candidates) {
+      let rows = db.tempPasswords.filter((r) => r.userId === cand.id);
+      if (persistence?.readTempPasswords) {
+        try { const fresh = await persistence.readTempPasswords(cand.id); if (fresh && fresh.length) rows = fresh; } catch { /* keep the working copy */ }
+      }
+      const matches = rows.filter((r) => verifyPassword(password, r.passwordHash));
+      const hit = matches.find((r) => !r.usedAt && Number(r.expiresAt) > Date.now());
+      if (hit) { tempUser = cand; tempRow = hit; break; }
+      // A password that is real but dead gets its own answer, not "wrong password".
+      if (matches.length) tempGone = true;
+    }
+  }
+  if (tempUser && tempRow) {
+    const usedAt = Date.now();
+    const memoryRow = db.tempPasswords.find((r) => r.id === tempRow.id);
+    if (memoryRow) memoryRow.usedAt = usedAt;
+    if (persistence?.markTempPasswordUsed) { try { await persistence.markTempPasswordUsed(tempRow.id, usedAt); } catch { /* the row is still burned locally */ } }
+    const memoryUser = db.users.find((u) => u.id === tempUser.id);
+    if (memoryUser) memoryUser.mustSetPassword = true;
+    tempUser.mustSetPassword = true;
+    if (persistence?.setPasswordGate) { try { await persistence.setPasswordGate(tempUser.id, true); } catch { /* the session still carries the gate */ } }
+    db.loginAttempts.delete(key);
+    const tempToken = createSession(tempUser.id);
+    res.cookie(COOKIE, tempToken, { httpOnly: true, sameSite: 'lax', maxAge: 8 * 60 * 60 * 1000 });
+    audit({ tenantId: tempUser.tenantId, actorUserId: tempUser.id, action: 'auth.temp_password_used', entityType: 'user', entityId: tempUser.id, metadata: { tempPasswordId: tempRow.id } });
+    const tempTenant = tempUser.tenantId ? findTenant(tempUser.tenantId) : null;
+    return res.json({
+      token: tempToken, user: publicUser(tempUser), tenant: tempTenant ? publicTenant(tempTenant) : null,
+      subscription: tempTenant ? planOf(tempTenant.id) : null, mustSetPassword: true,
+    });
+  }
+
+  if (!user && tempGone) {
+    return res.status(401).json({
+      error: 'That temporary password has expired or was already used. Ask your college for a new one.',
+      code: 'TEMP_PASSWORD_GONE',
+    });
+  }
   if (!user) {
     const count = (attempt?.count || 0) + 1;
     db.loginAttempts.set(key, { count, lockedUntil: count >= 5 ? Date.now() + 5 * 60 * 1000 : 0 });
-    return res.status(401).json({ error: 'Email or password is wrong' });
+    return res.status(401).json({ error: 'Those details do not match an account' });
   }
   if (user.status !== 'active') return res.status(403).json({ error: 'Account is not active' });
   // A college account is created before its code is confirmed, and is not usable
@@ -591,6 +692,57 @@ function notifyBadge(row, status) {
   sendEmail({ to: user.email, subject: `Badge ${status}: ${skill?.name || 'skill'}`, text: body, tenantId: row.tenantId, event: `skill.${status}` }).catch(() => {});
 }
 
+// ---------------------------------------------------------------- temporary passwords
+// A student who cannot get in calls the placement cell. The college generates a password
+// that works once, for five minutes, and only opens the "set a new password" screen.
+const TEMP_PASSWORD_TTL_MS = 5 * 60 * 1000;
+const TEMP_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
+
+function tempPasswordText() {
+  const bytes = randomBytes(12);
+  const body = Array.from(bytes, (b) => TEMP_ALPHABET[b % TEMP_ALPHABET.length]).join('');
+  return `${body.slice(0, 4)}-${body.slice(4, 8)}-${body.slice(8, 12)}`;
+}
+
+api.post('/students/:id/temp-password', authenticate, requireRole('tpo', 'super_admin'), async (req, res) => {
+  const student = findStudent(req.params.id);
+  if (!student) return res.status(404).json({ error: 'No such student' });
+  if (req.user.role === 'tpo' && student.tenantId !== req.tenantId) return res.status(403).json({ error: 'That student is at another college' });
+  const user = findUser(student.userId);
+  if (!user) return res.status(404).json({ error: 'That student has no login' });
+  const password = tempPasswordText();
+  const now = Date.now();
+  // One live temporary password per account: asking again replaces the last one.
+  for (const row of db.tempPasswords) if (row.userId === user.id && !row.usedAt) row.usedAt = now;
+  const row = {
+    id: nextId('tp'), userId: user.id, studentId: student.id, tenantId: student.tenantId,
+    passwordHash: hashPassword(password), createdAt: now, expiresAt: now + TEMP_PASSWORD_TTL_MS,
+    usedAt: null, createdBy: req.user.id, createdByName: req.user.name,
+  };
+  db.tempPasswords.push(row);
+  audit({ tenantId: student.tenantId, actorUserId: req.user.id, action: 'student.temp_password', entityType: 'student', entityId: student.id, metadata: { expiresInSeconds: 300 } });
+  res.status(201).json({
+    id: row.id, password, expiresAt: new Date(row.expiresAt).toISOString(), expiresInSeconds: 300,
+    studentName: user.name, studentEmail: user.email,
+    note: 'This password works once and dies in five minutes. The student must set a new password straight after signing in.',
+  });
+});
+
+/** The one thing a temporary password is allowed to reach. */
+api.post('/auth/set-password', authenticate, async (req, res) => {
+  const password = String(req.body?.password ?? '');
+  if (password.length < 6) return res.status(422).json({ error: 'Password needs at least 6 characters' });
+  const hash = hashPassword(password);
+  const user = req.user;
+  user.passwordHash = hash;
+  user.mustSetPassword = false;
+  for (const row of db.tempPasswords) if (row.userId === user.id && !row.usedAt) row.usedAt = Date.now();
+  if (persistence?.setUserPassword) { try { await persistence.setUserPassword(user.id, hash); } catch { /* the working copy is still updated */ } }
+  if (persistence?.setPasswordGate) { try { await persistence.setPasswordGate(user.id, false); } catch { /* the working copy is still updated */ } }
+  audit({ tenantId: user.tenantId, actorUserId: user.id, action: 'auth.password_set', entityType: 'user', entityId: user.id, metadata: { from: 'temp_password' } });
+  res.json({ ok: true, message: 'Password set. Use it the next time you sign in.', user: publicUser(user) });
+});
+
 // ---------------------------------------------------------------- password reset
 const RESET_TTL_MS = 30 * 60 * 1000;
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
@@ -626,9 +778,17 @@ function issueReset(user, { sendMail = true } = {}) {
 // Always the same answer, whether or not the address exists: this endpoint must
 // not be usable to discover accounts. Rate limited per address and per IP.
 api.post('/auth/forgot-password', (req, res) => {
-  const email = String(req.body?.email || '').trim().toLowerCase();
+  const raw = String(req.body?.identifier ?? req.body?.email ?? '').trim();
   const tenantId = req.body?.tenantId ? String(req.body.tenantId) : null;
-  if (!email) return res.status(400).json({ error: 'Email is required' });
+  if (!raw) return res.status(400).json({ error: 'Enter your email or roll number' });
+  const found = accountsForIdentifier(raw, tenantId);
+  // An account the college enrolled without an email cannot receive a link. Say that
+  // plainly rather than promising a mail that can never arrive.
+  if (found.users.length && !found.email) {
+    audit({ tenantId: found.users[0].tenantId || null, actorUserId: null, action: 'auth.reset_blocked_no_email', entityType: 'user', entityId: found.users[0].id, metadata: { identifier: raw } });
+    return res.status(422).json({ error: NO_EMAIL_MESSAGE, code: 'NO_EMAIL' });
+  }
+  const email = found.email || raw.toLowerCase();
   const reply = {
     ok: true,
     message: 'If that address is registered, a reset link has been sent.',
@@ -637,7 +797,7 @@ api.post('/auth/forgot-password', (req, res) => {
   };
   if (rateLimited(`email:${email}`, 3, 15 * 60 * 1000)) return res.json(reply);
   if (rateLimited(`ip:${req.ip}`, 10, 15 * 60 * 1000)) return res.json(reply);
-  const matches = db.users.filter((u) => u.email.toLowerCase() === email && (!tenantId || u.tenantId === tenantId));
+  const matches = db.users.filter((u) => (u.email || '').toLowerCase() === email && (!tenantId || u.tenantId === tenantId));
   for (const user of matches) issueReset(user);
   audit({ tenantId: matches[0]?.tenantId || null, actorUserId: null, action: 'auth.reset_requested', entityType: 'user', entityId: matches[0]?.id || null, metadata: { accounts: matches.length } });
   res.json(reply);
@@ -651,7 +811,7 @@ api.get('/auth/reset-password', (req, res) => {
   res.json({ valid, email: user ? user.email : null });
 });
 
-api.post('/auth/reset-password', (req, res) => {
+api.post('/auth/reset-password', async (req, res) => {
   const token = String(req.body?.token || '');
   const password = String(req.body?.password ?? '');
   if (!token) return res.status(400).json({ error: 'The reset link is missing its token' });
@@ -661,9 +821,18 @@ api.post('/auth/reset-password', (req, res) => {
   if (!record || record.usedAt || record.expiresAt <= Date.now()) {
     return res.status(410).json({ error: 'This reset link has expired or was already used. Ask for a new one.' });
   }
-  const user = findUser(record.userId);
+  let user = findUser(record.userId);
+  // The row is read and written in the database, so a sign-in answered by another
+  // instance sees the new password instead of its own cold-start copy.
+  if (persistence?.readUserById) {
+    try { user = (await persistence.readUserById(record.userId)) || user; } catch { /* keep the working copy */ }
+  }
   if (!user) return res.status(410).json({ error: 'This reset link has expired or was already used. Ask for a new one.' });
-  user.passwordHash = hashPassword(password);
+  const passwordHash = hashPassword(password);
+  user.passwordHash = passwordHash;
+  if (persistence?.setUserPassword) {
+    try { await persistence.setUserPassword(user.id, passwordHash); } catch { /* the working copy is still updated */ }
+  }
   record.usedAt = Date.now();
   // One reset invalidates every other outstanding link for this account.
   for (const [hash, entry] of db.passwordResets) if (entry.userId === user.id && hash !== key) entry.usedAt = Date.now();
@@ -680,14 +849,22 @@ api.post('/auth/reset-password', (req, res) => {
 const emailLike = (v) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(v || '').trim());
 
 api.post('/auth/otp/request', async (req, res) => {
-  const email = String(req.body?.email || '').trim().toLowerCase();
+  const raw = String(req.body?.identifier ?? req.body?.email ?? '').trim();
   const purpose = String(req.body?.purpose || '');
   if (!OTP_PURPOSES.includes(purpose)) return res.status(422).json({ error: 'Unknown code purpose' });
+  const found = accountsForIdentifier(raw);
+  // A student the college enrolled without an email has no address for a code to reach.
+  // No send is attempted, and the page is told why instead of showing a false success.
+  if (purpose !== 'register' && found.users.length && !found.email) {
+    auditOtp(purpose, raw, 'blocked_no_email', found.users[0].tenantId || null);
+    return res.status(422).json({ error: NO_EMAIL_MESSAGE, code: 'NO_EMAIL' });
+  }
+  const email = found.email || raw.toLowerCase();
   if (!emailLike(email)) return res.status(422).json({ error: 'Enter a valid email address' });
   if (rateLimited(`otp:${purpose}:${email}`, 5, 15 * 60 * 1000)) {
     return res.status(429).json({ error: 'Too many codes asked for. Try again in a few minutes.' });
   }
-  const accounts = db.users.filter((u) => u.email.toLowerCase() === email);
+  const accounts = found.users.length ? found.users : db.users.filter((u) => (u.email || '').toLowerCase() === email);
   // Reset and login codes only exist for a real account, but the answer never says
   // whether the address is registered.
   if (purpose !== 'register' && !accounts.length) {
@@ -707,6 +884,7 @@ api.post('/auth/otp/request', async (req, res) => {
   auditOtp(purpose, email, 'requested', accounts[0]?.tenantId || null);
   res.json({
     ok: true,
+    email,
     delivery: out.delivery,
     expiresInMinutes: out.expiresInMinutes,
     message: 'A code is on its way. It works once and expires in 10 minutes.',
@@ -715,12 +893,14 @@ api.post('/auth/otp/request', async (req, res) => {
 });
 
 api.post('/auth/otp/verify', (req, res) => {
-  const email = String(req.body?.email || '').trim().toLowerCase();
+  const raw = String(req.body?.identifier ?? req.body?.email ?? '').trim();
   const purpose = String(req.body?.purpose || '');
   const code = String(req.body?.code || '').trim();
   if (!OTP_PURPOSES.includes(purpose)) return res.status(422).json({ error: 'Unknown code purpose' });
+  const found = accountsForIdentifier(raw);
+  const email = found.email || raw.toLowerCase();
   if (!emailLike(email) || !code) return res.status(422).json({ error: 'The address and the code are both required' });
-  const accounts = db.users.filter((u) => u.email.toLowerCase() === email);
+  const accounts = found.users.length ? found.users : db.users.filter((u) => (u.email || '').toLowerCase() === email);
   if (!consumeOtp(purpose, email, code)) {
     auditOtp(purpose, email, 'failed', accounts[0]?.tenantId || null);
     return res.status(401).json({ error: 'That code is wrong or has expired. Ask for a new one.' });
@@ -1964,6 +2144,30 @@ api.patch('/students/:id', authenticate, requireRole('tpo'), (req, res) => {
   res.json({ student: studentCard(student) });
 });
 
+// A student the college enrolled without an email gets one here, so the emailed
+// routes work for them afterwards. The change is written to the database, so any
+// instance answers with the new address.
+api.patch('/tpo/students/:id/email', authenticate, requireRole('tpo'), async (req, res) => {
+  const student = findStudent(req.params.id);
+  if (!student || student.tenantId !== req.tenantId) return res.status(404).json({ error: 'Student not found' });
+  const user = findUser(student.userId);
+  if (!user) return res.status(404).json({ error: 'That student has no account yet' });
+  // Strict here: this address receives reset codes, so a guess is worse than a refusal.
+  const email = clean(req.body?.email || '').toLowerCase();
+  if (!emailOk(email)) return res.status(422).json({ error: 'Enter a valid email address, like riya@tapi.edu' });
+  const clash = db.users.find((u) => u.id !== user.id && u.tenantId === req.tenantId && (u.email || '').toLowerCase() === email);
+  if (clash) return res.status(409).json({ error: 'Another account at this college already uses that email' });
+  const before = user.email || '';
+  if (before === email) return res.json({ student: studentCard(student), message: 'That email is already on file.' });
+  user.email = email;
+  user.emailVerified = true;
+  if (persistence?.setUserEmail) {
+    try { await persistence.setUserEmail(user.id, email); } catch { /* the working copy is still updated */ }
+  }
+  audit({ tenantId: req.tenantId, actorUserId: req.user.id, action: 'student.email_set', entityType: 'student', entityId: student.id, metadata: { before, after: email } });
+  res.json({ student: studentCard(student), message: `${student.rollNo}'s email saved.` });
+});
+
 // ---------------------------------------------------------------- the college enrols its own students
 // A placement cell adds a fresher who has not signed up, or uploads the whole batch
 // from a CSV. The CGPA the officer types is the approved one: the officer is the one
@@ -1982,7 +2186,9 @@ function addStudentFor(req, input = {}) {
   const gradYear = Number(input.gradYear);
   const cgpa = Number(input.cgpa);
   const backlogs = Number(input.backlogs || 0);
-  const email = completeEmail(input.email).toLowerCase();
+  // A college may enrol a student who has no email address. That account signs in with
+  // its roll number and reaches the app with a temporary password.
+  const email = completeEmail(input.email || '').toLowerCase();
   const password = String(input.password || '').trim() || newPassword();
   if (name.length < 3) return { error: 'Enter the full name' };
   if (!/^[A-Z0-9-]{3,16}$/.test(rollNo)) return { error: 'Roll number must be 3 to 16 letters, digits or dashes' };
@@ -1991,9 +2197,9 @@ function addStudentFor(req, input = {}) {
   if (!Number.isFinite(gradYear) || gradYear < 2020 || gradYear > 2035) return { error: 'Graduation year must be between 2020 and 2035' };
   if (!Number.isFinite(cgpa) || cgpa < 0 || cgpa > 10) return { error: 'CGPA must be between 0 and 10' };
   if (!Number.isFinite(backlogs) || backlogs < 0 || backlogs > 20) return { error: 'Active backlogs must be between 0 and 20' };
-  if (!emailOk(email)) return { error: 'Enter a valid email address' };
+  if (email && !emailOk(email)) return { error: 'Enter a valid email address, or leave it blank if the student has none' };
   if (password.length < 6) return { error: 'The starting password needs at least 6 characters' };
-  if (db.users.some((u) => u.tenantId === tenantId && u.email.toLowerCase() === email)) return { error: 'That email is already registered at this college' };
+  if (email && db.users.some((u) => u.tenantId === tenantId && (u.email || '').toLowerCase() === email)) return { error: 'That email is already registered at this college' };
   if (db.students.some((s) => s.tenantId === tenantId && s.rollNo.toUpperCase() === rollNo)) return { error: 'That roll number is already registered at this college' };
   const sub = db.subscriptions.find((s) => s.tenantId === tenantId && ['active', 'trial'].includes(s.status));
   const plan = sub ? findPlan(sub.planId) : null;
@@ -3004,6 +3210,26 @@ api.post('/mentors/bookings/:id/join', authenticate, requireRole('student', 'men
   res.json({ booking: bookingCard(result.booking) });
 });
 
+// A mentor moving a booked session. Each move is kept on the booking, which is what
+// the platform's activity panel counts: three in thirty days flags the account.
+api.post('/mentors/bookings/:id/reschedule', authenticate, requireRole('mentor'), (req, res) => {
+  const booking = findBooking(req.params.id);
+  const mentor = findMentorByUser(req.user.id);
+  if (!booking || !mentor || booking.mentorId !== mentor.id) return res.status(404).json({ error: 'Booking not found' });
+  if (booking.status !== 'HELD') return res.status(409).json({ error: 'Only a session that is still coming up can be moved' });
+  const startsAt = String(req.body?.startsAt || '');
+  const when = new Date(startsAt);
+  if (!startsAt || Number.isNaN(when.getTime())) return res.status(422).json({ error: 'Pick the new date and time' });
+  if (when.getTime() < Date.now() + 15 * 60 * 1000) return res.status(422).json({ error: 'Pick a time at least 15 minutes from now' });
+  const reason = clean(req.body?.reason).slice(0, 200);
+  booking.reschedules = booking.reschedules || [];
+  booking.reschedules.push({ at: new Date().toISOString(), from: booking.startsAt, to: when.toISOString(), reason, by: req.user.name });
+  booking.startsAt = when.toISOString();
+  audit({ tenantId: null, actorUserId: req.user.id, action: 'booking.rescheduled', entityType: 'booking', entityId: booking.id, metadata: { mentorUserId: req.user.id, to: booking.startsAt, reason } });
+  notifyUser(booking.studentUserId, { title: 'Your mentor session moved', body: `${req.user.name} moved the session to ${when.toLocaleString('en-IN')}.`, kind: 'info', link: '/student/mentors' });
+  res.json({ booking: { ...booking, rescheduleCount: booking.reschedules.length } });
+});
+
 api.post('/mentors/bookings/:id/cancel', authenticate, requireRole('student'), (req, res) => {
   const booking = findBooking(req.params.id);
   if (!booking || booking.studentUserId !== req.user.id) return res.status(404).json({ error: 'Booking not found' });
@@ -3017,6 +3243,174 @@ api.post('/mentors/bookings/:id/cancel', authenticate, requireRole('student'), (
     ].join('\n'), 'mentor.booking.cancelled.mentor', req.tenant?.id ?? null);
   }
   res.json({ booking: bookingCard(result.booking) });
+});
+
+// ---------------------------------------------------------------- who hears about an action
+// A suspend or block sends one private notice. By default that is the student who
+// reported the account; the platform can name a different person (a grievance
+// contact, say) and every action notice goes there instead. Notifications are stored
+// per user and only ever returned to that user, so the notice has exactly one reader.
+function platformSetting() {
+  if (!db.platformSettings.length) db.platformSettings.push({ id: 'default', notifyUserId: null, updatedAt: null, updatedBy: null });
+  return db.platformSettings[0];
+}
+
+function actionNoticeRecipient(fallbackUserId) {
+  const setting = platformSetting();
+  const designated = setting.notifyUserId ? findUser(setting.notifyUserId) : null;
+  return designated || findUser(fallbackUserId);
+}
+
+api.get('/admin/notify-person', authenticate, requireRole('super_admin'), (_req, res) => {
+  const setting = platformSetting();
+  const user = setting.notifyUserId ? findUser(setting.notifyUserId) : null;
+  res.json({
+    userId: user ? user.id : null,
+    name: user ? user.name : null,
+    email: user ? user.email : null,
+    role: user ? user.role : null,
+    updatedAt: setting.updatedAt || null,
+    updatedBy: setting.updatedBy || null,
+  });
+});
+
+api.put('/admin/notify-person', authenticate, requireRole('super_admin'), (req, res) => {
+  const setting = platformSetting();
+  const userId = clean(req.body?.userId);
+  if (!userId) {
+    setting.notifyUserId = null;
+    setting.updatedAt = new Date().toISOString();
+    setting.updatedBy = req.user.name;
+    audit({ tenantId: null, actorUserId: req.user.id, action: 'platform.notify_person_cleared', entityType: 'platform', entityId: 'default', metadata: {} });
+    return res.json({ ok: true, userId: null, message: 'Action notices go to the student who reported the account.' });
+  }
+  const user = findUser(userId);
+  if (!user) return res.status(404).json({ error: 'That account does not exist' });
+  if (user.role === 'recruiter' || user.role === 'mentor') {
+    return res.status(422).json({ error: 'Pick a person who is not a recruiter or a mentor: those are the accounts these notices are about' });
+  }
+  setting.notifyUserId = user.id;
+  setting.updatedAt = new Date().toISOString();
+  setting.updatedBy = req.user.name;
+  audit({ tenantId: null, actorUserId: req.user.id, action: 'platform.notify_person_set', entityType: 'platform', entityId: 'default', metadata: { userId: user.id, name: user.name } });
+  res.json({ ok: true, userId: user.id, name: user.name, message: `Action notices now go to ${user.name} only.` });
+});
+
+// ---------------------------------------------------------------- recruiter and mentor activity
+// The platform watches the two roles that hold a student's outcome in their hands:
+// a recruiter who asks for money after an offer, and a mentor who keeps moving a
+// session a student already paid for. Everything here is counted from records that
+// already exist (applications, bookings, tickets); nothing is stored twice.
+const MODERATION_ACTIONS = { warn: 'warned', suspend: 'suspended', block: 'blocked' };
+
+function ticketStats(userId) {
+  const rows = db.tickets.filter((t) => t.targetUserId === userId);
+  return {
+    complaints: rows.length,
+    moneyComplaints: rows.filter((t) => t.category === 'recruiter_money').length,
+    openComplaints: rows.filter((t) => t.status !== 'resolved').length,
+    reports: rows.map((t) => ({ id: t.id, subject: t.subject, status: t.status, category: t.category, createdAt: t.createdAt, raisedByName: t.raisedByName })),
+  };
+}
+
+function recruiterActivity() {
+  return db.users.filter((u) => u.role === 'recruiter').map((u) => {
+    const company = u.companyId ? findCompany(u.companyId) : null;
+    const driveIds = new Set(db.drives.filter((d) => d.companyId === u.companyId).map((d) => d.id));
+    const apps = db.applications.filter((a) => driveIds.has(a.driveId));
+    const offersSent = apps.filter((a) => (a.offer && a.offer.extendedAt) || ['offer_extended', 'offer_accepted'].includes(a.currentStage)).length;
+    const offersAccepted = apps.filter((a) => a.currentStage === 'offer_accepted').length;
+    const stats = ticketStats(u.id);
+    const flags = [];
+    if (stats.moneyComplaints >= 1) flags.push(`${stats.moneyComplaints} complaint${stats.moneyComplaints > 1 ? 's' : ''} of asking for money after an offer`);
+    return {
+      id: u.id, name: u.name, email: u.email, role: 'recruiter', status: u.status || 'active',
+      company: company ? company.name : null, companyId: u.companyId || null,
+      warnings: u.warnings || 0, warnedAt: u.warnedAt || null, moderationReason: u.moderationReason || null,
+      offersSent, offersAccepted, drives: driveIds.size,
+      ...stats, flags, flagged: flags.length > 0,
+    };
+  });
+}
+
+function mentorActivity() {
+  const since = Date.now() - 30 * 86400000;
+  return db.users.filter((u) => u.role === 'mentor').map((u) => {
+    const mentor = findMentorByUser(u.id);
+    const bookings = mentor ? db.bookings.filter((b) => b.mentorId === mentor.id) : [];
+    const completed = bookings.filter((b) => b.status === 'RELEASED').length;
+    const cancellations = bookings.filter((b) => b.status === 'CANCELLED').length;
+    const noShows = bookings.filter((b) => b.status === 'AUTO_REFUNDED').length;
+    const reschedules = bookings.reduce((n, b) => n + (b.reschedules || []).filter((r) => new Date(r.at).getTime() >= since).length, 0);
+    const stats = ticketStats(u.id);
+    const flags = [];
+    if (reschedules >= 3) flags.push(`${reschedules} reschedules in the last 30 days`);
+    if (stats.complaints >= 1) flags.push(`${stats.complaints} complaint${stats.complaints > 1 ? 's' : ''} from students`);
+    return {
+      id: u.id, name: u.name, email: u.email, role: 'mentor', status: u.status || 'active',
+      mentorStatus: mentor ? mentor.status : 'pending', rate: mentor ? mentor.ratePerSession : null,
+      warnings: u.warnings || 0, warnedAt: u.warnedAt || null, moderationReason: u.moderationReason || null,
+      sessions: bookings.length, completed, cancellations, noShows, reschedules30: reschedules,
+      ...stats, flags, flagged: flags.length > 0,
+    };
+  });
+}
+
+api.get('/admin/activity', authenticate, requireRole('super_admin'), (_req, res) => {
+  const recruiters = recruiterActivity().sort((a, b) => Number(b.flagged) - Number(a.flagged) || b.complaints - a.complaints);
+  const mentors = mentorActivity().sort((a, b) => Number(b.flagged) - Number(a.flagged) || b.reschedules30 - a.reschedules30);
+  res.json({
+    recruiters, mentors,
+    flagged: [...recruiters, ...mentors].filter((r) => r.flagged),
+    flaggedCount: [...recruiters, ...mentors].filter((r) => r.flagged).length,
+    actions: Object.keys(MODERATION_ACTIONS),
+  });
+});
+
+// Warn, suspend or block. A suspend or block takes effect on the next request the
+// account makes: sign-in and every authenticated route already refuse a non-active
+// user, so nothing else has to be invalidated.
+api.post('/admin/moderation/:userId', authenticate, requireRole('super_admin'), (req, res) => {
+  const user = findUser(req.params.userId);
+  if (!user || !['recruiter', 'mentor'].includes(user.role)) return res.status(404).json({ error: 'That account is not a recruiter or a mentor' });
+  const action = clean(req.body?.action);
+  if (!MODERATION_ACTIONS[action]) return res.status(422).json({ error: 'Pick warn, suspend or block' });
+  const note = clean(req.body?.note).slice(0, 300);
+  const now = new Date().toISOString();
+  if (action === 'warn') {
+    user.warnings = (user.warnings || 0) + 1;
+    user.warnedAt = now;
+  } else {
+    user.status = action === 'suspend' ? 'suspended' : 'blocked';
+    user.blockedAt = now;
+    // A blocked account is signed out everywhere at once.
+    for (const [token, session] of db.sessions) if (session.userId === user.id) db.sessions.delete(token);
+  }
+  user.moderationReason = note || user.moderationReason || null;
+
+  // Every report against this account records that the platform acted. The notice goes
+  // to one private reader: the configured notify person, or the student who reported it.
+  // It never goes to the recruiter or mentor the action is about.
+  const affected = db.tickets.filter((t) => t.targetUserId === user.id);
+  const told = new Set();
+  for (const t of affected) {
+    t.actionTaken = { action, at: now, label: MODERATION_ACTIONS[action], by: req.user.name };
+    ticketEvent(t, req.user, 'moderation', `Platform ${MODERATION_ACTIONS[action]} this account`);
+    const recipient = actionNoticeRecipient(t.raisedByUserId);
+    if (!recipient || recipient.id === user.id || told.has(recipient.id)) continue;
+    told.add(recipient.id);
+    notifyUser(recipient.id, {
+      title: 'Action was taken on a reported account',
+      body: 'The platform has acted on the account you reported. That is all we can share.',
+      kind: 'info', link: `/support?ticket=${t.id}`, tenantId: t.tenantId,
+    });
+  }
+  audit({ tenantId: null, actorUserId: req.user.id, action: `user.${MODERATION_ACTIONS[action]}`, entityType: 'user', entityId: user.id, metadata: { role: user.role, note, tickets: affected.length } });
+  res.json({
+    ok: true,
+    user: { id: user.id, name: user.name, status: user.status || 'active', warnings: user.warnings || 0 },
+    message: `${user.name} ${MODERATION_ACTIONS[action]}.${affected.length ? ` ${affected.length} report${affected.length > 1 ? 's' : ''} updated.` : ''}`,
+  });
 });
 
 // ---------------------------------------------------------------- notifications
@@ -3326,6 +3720,280 @@ api.get('/motivation', authenticate, (req, res) => {
     next,
     milestones,
   });
+});
+
+
+// ---------------------------------------------------------------- support and complaint tickets
+// One place every role can raise a problem. Where a ticket goes is decided by its
+// category, not by the person who raised it: a college request is worked by that
+// college's placement cell and the platform together, while a complaint about a
+// recruiter or a mentor goes to the platform only - never to the person it is about.
+const TICKET_CATEGORIES = [
+  { id: 'account', label: 'Account or sign-in problem', audience: 'college', about: 'college' },
+  { id: 'roll_number', label: 'Roll number or student record', audience: 'college', about: 'college' },
+  { id: 'email', label: 'Email on file', audience: 'college', about: 'college' },
+  { id: 'eligibility', label: 'Eligibility or verification', audience: 'college', about: 'college' },
+  { id: 'college_data', label: 'College data or a drive', audience: 'college', about: 'college' },
+  { id: 'fees', label: 'College fees or plan billing', audience: 'college', about: 'college' },
+  { id: 'recruiter_money', label: 'Recruiter asked for money after the offer', audience: 'admin', about: 'recruiter', priority: 'high' },
+  { id: 'mentor_reschedule', label: 'Mentor keeps rescheduling sessions', audience: 'admin', about: 'mentor', priority: 'high' },
+  { id: 'recruiter_conduct', label: 'Complaint about a recruiter', audience: 'admin', about: 'recruiter' },
+  { id: 'mentor_conduct', label: 'Complaint about a mentor', audience: 'admin', about: 'mentor' },
+  { id: 'college_conduct', label: 'Complaint about my college', audience: 'admin', about: 'college' },
+  { id: 'payment', label: 'Payment or refund', audience: 'admin', about: 'payment' },
+  { id: 'technical', label: 'Technical problem', audience: 'admin', about: 'none' },
+  { id: 'other', label: 'Something else', audience: 'admin', about: 'none' },
+];
+const TICKET_STATUSES = ['open', 'in_progress', 'resolved'];
+const categoryOf = (id) => TICKET_CATEGORIES.find((c) => c.id === id) || null;
+
+function ticketCard(ticket) {
+  const tenant = ticket.tenantId ? findTenant(ticket.tenantId) : null;
+  return {
+    ...ticket,
+    tenantName: tenant ? tenant.name : 'Platform',
+    categoryLabel: categoryOf(ticket.category)?.label || ticket.category,
+  };
+}
+
+// Who may open a ticket. The raiser always can, the platform always can, and a
+// college request is also visible to that college's placement cell. A recruiter or
+// mentor a complaint is about is none of those, so it never reaches them.
+function canSeeTicket(user, ticket) {
+  if (!user || !ticket) return false;
+  if (user.role === 'super_admin') return true;
+  if (ticket.raisedByUserId === user.id) return true;
+  if (ticket.audience === 'college' && user.role === 'tpo' && user.tenantId && user.tenantId === ticket.tenantId) return true;
+  return false;
+}
+
+function ticketWatchers(ticket) {
+  const ids = new Set();
+  if (ticket.audience === 'college' && ticket.tenantId) {
+    for (const u of db.users.filter((x) => x.tenantId === ticket.tenantId && x.role === 'tpo')) ids.add(u.id);
+  }
+  for (const u of db.users.filter((x) => x.role === 'super_admin')) ids.add(u.id);
+  return ids;
+}
+
+function ticketEvent(ticket, actor, action, note = '') {
+  ticket.events.push({
+    id: nextId('tev'), at: new Date().toISOString(),
+    actorUserId: actor?.id || null, actorName: actor?.name || 'System', actorRole: actor?.role || null,
+    action, note,
+  });
+  ticket.updatedAt = new Date().toISOString();
+}
+
+/** Resolves the record a ticket is about, so the ticket carries a readable name. */
+function resolveTicketAbout(type, id, user) {
+  const out = { aboutType: type || 'none', aboutId: null, aboutLabel: '', targetUserId: null };
+  if (!type || type === 'none' || !id) return out;
+  if (type === 'college') {
+    const tenant = findTenant(id);
+    if (!tenant) return out;
+    return { aboutType: 'college', aboutId: tenant.id, aboutLabel: tenant.name, targetUserId: null };
+  }
+  if (type === 'recruiter') {
+    const u = findUser(id);
+    if (!u || u.role !== 'recruiter') return out;
+    const company = u.companyId ? db.companies.find((c) => c.id === u.companyId) : null;
+    return { aboutType: 'recruiter', aboutId: u.id, aboutLabel: `${u.name}${company ? ' · ' + company.name : ''}`, targetUserId: u.id };
+  }
+  if (type === 'mentor') {
+    const u = findUser(id);
+    if (!u || u.role !== 'mentor') return out;
+    return { aboutType: 'mentor', aboutId: u.id, aboutLabel: u.name, targetUserId: u.id };
+  }
+  if (type === 'job') {
+    const drive = findDrive(id);
+    if (!drive) return out;
+    const company = findCompany(drive.companyId);
+    const owner = db.users.find((u) => u.companyId === drive.companyId && u.role === 'recruiter') || null;
+    return { aboutType: 'job', aboutId: drive.id, aboutLabel: `${company?.name || 'Company'} · ${drive.role}`, targetUserId: owner ? owner.id : null };
+  }
+  if (type === 'application') {
+    const app = findApplication(id);
+    if (!app) return out;
+    const drive = findDrive(app.driveId);
+    const student = findStudent(app.studentId);
+    return {
+      aboutType: 'application', aboutId: app.id,
+      aboutLabel: `${student?.rollNo || 'Student'} · ${findCompany(drive?.companyId)?.name || 'Drive'}`,
+      targetUserId: null,
+    };
+  }
+  if (type === 'payment') {
+    const payment = db.payments.find((p) => p.id === id);
+    if (!payment) return out;
+    return { aboutType: 'payment', aboutId: payment.id, aboutLabel: `${payment.id} · ₹${payment.amount}`, targetUserId: null };
+  }
+  return out;
+}
+
+api.get('/tickets/categories', authenticate, (req, res) => {
+  res.json({ categories: TICKET_CATEGORIES, statuses: TICKET_STATUSES });
+});
+
+// The records a ticket can point at: what the person already has a relationship with.
+api.get('/tickets/lookups', authenticate, (req, res) => {
+  const user = req.user;
+  const colleges = user.role === 'super_admin' || user.role === 'recruiter' || user.role === 'mentor'
+    ? db.tenants.filter((t) => t.status === 'active').map((t) => ({ id: t.id, name: t.name }))
+    : db.tenants.filter((t) => t.id === user.tenantId).map((t) => ({ id: t.id, name: t.name }));
+
+  let driveIds = db.drives.filter((d) => d.status !== 'draft').map((d) => d.id);
+  if (user.role === 'student') {
+    const mine = db.students.find((s) => s.userId === user.id);
+    const apps = mine ? db.applications.filter((a) => a.studentId === mine.id) : [];
+    driveIds = [...new Set(apps.map((a) => a.driveId))];
+  } else if (user.role === 'tpo') {
+    driveIds = db.drives.filter((d) => d.tenantId === user.tenantId).map((d) => d.id);
+  } else if (user.role === 'recruiter') {
+    driveIds = db.drives.filter((d) => d.companyId === user.companyId).map((d) => d.id);
+  }
+  const jobs = driveIds.map((id) => findDrive(id)).filter(Boolean)
+    .map((d) => ({ id: d.id, label: `${findCompany(d.companyId)?.name || 'Company'} · ${d.role}` }));
+
+  const recruiters = db.users.filter((u) => u.role === 'recruiter' && u.status === 'active')
+    .map((u) => ({ id: u.id, label: `${u.name} · ${db.companies.find((c) => c.id === u.companyId)?.name || ''}`.trim() }));
+  const mentors = db.users.filter((u) => u.role === 'mentor' && u.status === 'active')
+    .map((u) => ({ id: u.id, label: u.name }));
+  const apps = user.role === 'student'
+    ? (() => { const mine = db.students.find((s) => s.userId === user.id); return mine ? db.applications.filter((a) => a.studentId === mine.id) : []; })()
+    : [];
+  const applications = apps.map((a) => {
+    const drive = findDrive(a.driveId);
+    return { id: a.id, label: `${findCompany(drive?.companyId)?.name || 'Drive'} · ${drive?.role || ''}` };
+  });
+  res.json({ colleges, recruiters, mentors, jobs, applications });
+});
+
+api.post('/tickets', authenticate, async (req, res) => {
+  const user = req.user;
+  const body = req.body || {};
+  const category = categoryOf(clean(body.category));
+  if (!category) return res.status(422).json({ error: 'Pick what the request is about' });
+  const subject = clean(body.subject);
+  const detail = clean(body.detail);
+  if (subject.length < 4) return res.status(422).json({ error: 'Give the request a short subject' });
+  if (detail.length < 10) return res.status(422).json({ error: 'Describe the problem in a line or two' });
+  if (detail.length > 4000) return res.status(422).json({ error: 'Keep the description under 4000 characters' });
+
+  const about = resolveTicketAbout(clean(body.aboutType) || category.about, clean(body.aboutId), user);
+  const now = new Date().toISOString();
+  const ticket = {
+    id: nextId('tkt'),
+    tenantId: user.tenantId || (about.aboutType === 'college' ? about.aboutId : null),
+    raisedByUserId: user.id, raisedByName: user.name, raisedByRole: user.role,
+    category: category.id, audience: category.audience, priority: category.priority || 'normal',
+    subject: subject.slice(0, 140), detail,
+    aboutType: about.aboutType, aboutId: about.aboutId, aboutLabel: about.aboutLabel,
+    targetUserId: about.targetUserId || null,
+    status: 'open',
+    messages: [{
+      id: nextId('tmsg'), authorUserId: user.id, authorName: user.name, authorRole: user.role,
+      body: detail, kind: 'detail', createdAt: now,
+    }],
+    events: [],
+    createdAt: now, updatedAt: now, resolvedAt: null, resolvedBy: null,
+    actionTaken: null,
+  };
+  ticketEvent(ticket, user, 'created', `Raised as "${category.label}"`);
+  db.tickets.push(ticket);
+
+  // Everyone who should see it hears about it. The party a complaint is about never does.
+  for (const userId of ticketWatchers(ticket)) {
+    if (userId === user.id) continue;
+    notifyUser(userId, {
+      title: `New ${category.audience === 'college' ? 'college' : 'platform'} request: ${ticket.subject}`,
+      body: `${user.name} raised "${category.label}".`,
+      kind: 'info', link: `/support?ticket=${ticket.id}`, tenantId: ticket.tenantId,
+    });
+  }
+  audit({ tenantId: ticket.tenantId, actorUserId: user.id, action: 'ticket.created', entityType: 'ticket', entityId: ticket.id, metadata: { category: ticket.category, audience: ticket.audience, about: ticket.aboutType } });
+  res.status(201).json({ ticket: ticketCard(ticket), message: 'Request raised.' });
+});
+
+api.get('/tickets', authenticate, (req, res) => {
+  const user = req.user;
+  let rows = db.tickets.slice();
+  if (user.role === 'super_admin') {
+    const status = clean(req.query.status);
+    const category = clean(req.query.category);
+    const tenantId = clean(req.query.tenantId);
+    if (status) rows = rows.filter((t) => t.status === status);
+    if (category) rows = rows.filter((t) => t.category === category);
+    if (tenantId) rows = rows.filter((t) => t.tenantId === tenantId);
+  } else if (user.role === 'tpo') {
+    rows = rows.filter((t) => t.audience === 'college' && t.tenantId === user.tenantId);
+  } else {
+    rows = rows.filter((t) => t.raisedByUserId === user.id);
+  }
+  rows.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+  const counts = { open: 0, in_progress: 0, resolved: 0 };
+  for (const t of rows) counts[t.status] = (counts[t.status] || 0) + 1;
+  res.json({
+    tickets: rows.map(ticketCard), counts,
+    categories: TICKET_CATEGORIES, statuses: TICKET_STATUSES,
+    scope: user.role === 'super_admin' ? 'all' : user.role === 'tpo' ? 'college' : 'mine',
+  });
+});
+
+api.get('/tickets/:id', authenticate, (req, res) => {
+  const ticket = db.tickets.find((t) => t.id === req.params.id);
+  if (!ticket) return res.status(404).json({ error: 'Request not found' });
+  // Answer exactly as if it did not exist: the person a complaint is about must not
+  // learn that it exists, let alone what it says.
+  if (!canSeeTicket(req.user, ticket)) return res.status(404).json({ error: 'Request not found' });
+  res.json({ ticket: ticketCard(ticket), canReply: true, canResolve: req.user.role === 'super_admin' || (req.user.role === 'tpo' && ticket.audience === 'college' && ticket.tenantId === req.user.tenantId) });
+});
+
+api.post('/tickets/:id/reply', authenticate, (req, res) => {
+  const ticket = db.tickets.find((t) => t.id === req.params.id);
+  if (!ticket || !canSeeTicket(req.user, ticket)) return res.status(404).json({ error: 'Request not found' });
+  if (ticket.status === 'resolved') return res.status(409).json({ error: 'This request is closed. Raise a new one if it is still a problem.' });
+  const body = clean(req.body?.body);
+  if (body.length < 2) return res.status(422).json({ error: 'Write a reply first' });
+  if (body.length > 4000) return res.status(422).json({ error: 'Keep the reply under 4000 characters' });
+  const now = new Date().toISOString();
+  ticket.messages.push({ id: nextId('tmsg'), authorUserId: req.user.id, authorName: req.user.name, authorRole: req.user.role, body, kind: 'reply', createdAt: now });
+  const wasOpen = ticket.status === 'open';
+  // Staff answering moves it to in progress; the raiser answering leaves it where it is.
+  if (wasOpen && req.user.id !== ticket.raisedByUserId) ticket.status = 'in_progress';
+  ticketEvent(ticket, req.user, 'replied', '');
+  const heard = new Set();
+  if (ticket.raisedByUserId !== req.user.id) heard.add(ticket.raisedByUserId);
+  for (const userId of ticketWatchers(ticket)) if (userId !== req.user.id) heard.add(userId);
+  for (const userId of heard) {
+    notifyUser(userId, {
+      title: `Reply on "${ticket.subject}"`,
+      body: `${req.user.name}: ${body.slice(0, 120)}`,
+      kind: 'info', link: `/support?ticket=${ticket.id}`, tenantId: ticket.tenantId,
+    });
+  }
+  audit({ tenantId: ticket.tenantId, actorUserId: req.user.id, action: 'ticket.replied', entityType: 'ticket', entityId: ticket.id, metadata: {} });
+  res.json({ ticket: ticketCard(ticket) });
+});
+
+api.patch('/tickets/:id/status', authenticate, (req, res) => {
+  const ticket = db.tickets.find((t) => t.id === req.params.id);
+  if (!ticket || !canSeeTicket(req.user, ticket)) return res.status(404).json({ error: 'Request not found' });
+  const status = clean(req.body?.status);
+  if (!TICKET_STATUSES.includes(status)) return res.status(422).json({ error: 'Unknown status' });
+  const allowed = req.user.role === 'super_admin'
+    || (req.user.role === 'tpo' && ticket.audience === 'college' && ticket.tenantId === req.user.tenantId);
+  if (!allowed) return res.status(403).json({ error: 'Only the placement cell or the platform can change this status' });
+  ticket.status = status;
+  ticket.resolvedAt = status === 'resolved' ? new Date().toISOString() : null;
+  ticket.resolvedBy = status === 'resolved' ? req.user.name : null;
+  ticketEvent(ticket, req.user, 'status', status === 'resolved' ? 'Marked resolved' : status === 'in_progress' ? 'Moved to in progress' : 'Reopened');
+  for (const userId of ticketWatchers(ticket)) {
+    if (userId === req.user.id) continue;
+    notifyUser(userId, { title: `"${ticket.subject}" is ${status === 'resolved' ? 'resolved' : status === 'in_progress' ? 'in progress' : 'open again'}`, body: `Updated by ${req.user.name}.`, kind: 'info', link: `/support?ticket=${ticket.id}`, tenantId: ticket.tenantId });
+  }
+  audit({ tenantId: ticket.tenantId, actorUserId: req.user.id, action: 'ticket.status', entityType: 'ticket', entityId: ticket.id, metadata: { status } });
+  res.json({ ticket: ticketCard(ticket) });
 });
 
 // ---------------------------------------------------------------- reset

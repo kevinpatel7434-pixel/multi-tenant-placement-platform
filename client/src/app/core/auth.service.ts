@@ -98,6 +98,12 @@ export class AuthService {
         return homeFor(this.role());
     }
 
+    /** A temporary password is done: the account is normal again. */
+    clearGate(): void {
+        const current = this.userSignal();
+        if (current) this.userSignal.set({ ...current, mustSetPassword: false });
+    }
+
     /**
      * Updates the signed-in user in place, so a new photo reaches the header avatar
      * without a reload or a second /auth/me round trip.

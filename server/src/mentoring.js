@@ -156,6 +156,7 @@ export function createBooking({ mentor, studentUser, slotId, note }) {
     note: note ? String(note).slice(0, 200) : '',
     createdAt: new Date().toISOString(),
     studentJoinedAt: null, mentorJoinedAt: null, settledAt: null, reason: null,
+    reschedules: [],   // each time the mentor moved this session, with the time it moved from
   };
   db.bookings.push(booking);
   audit({ tenantId: null, actorUserId: studentUser.id, action: 'booking.held', entityType: 'booking', entityId: booking.id, metadata: { mentor: mentor.id, amount: booking.amount, simulated: true } });

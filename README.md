@@ -1053,3 +1053,33 @@ A number and an empty state are answers, so neither is shown while its list is s
 
 Each list owns a `loading` signal that starts `true` and is cleared in both the success and the error
 branch of its request.
+
+## 22. Password reset
+
+Two ways in, both ending at the same step:
+
+- **The mailed link.** `POST /auth/forgot-password` mails `.../reset-password?token=<token>`. The page
+  checks that token with `GET /auth/reset-password` and, when it is valid, goes straight to "set a new
+  password". An expired or already-used link says so and offers a new one.
+- **A six-digit code.** Starting from the reset page, the address gets a code, the code answers with a
+  one-use `resetToken`, and that token sets the password.
+
+Auth reads and writes the `users` row in MongoDB, not only the process's working copy: a serverless host
+runs several instances and each holds the data from its own cold start, so a password changed by one
+instance has to be visible to the instance that answers the next sign-in. `POST /auth/reset-password`
+writes the hash with `updateOne`, and `POST /auth/login` reads the account rows for that email first.
+
+## 23. Temporary password (placement cell to student)
+
+When a student cannot sign in, the placement cell can hand them a password that lives for five minutes.
+
+- **Where:** every row in the placement cell's Students list has a "Temp password" action.
+- **What it gives:** a random readable password, shown once in a panel with a copy button and a countdown.
+  Only a scrypt hash is stored, in the `temp_passwords` collection.
+- **Life:** it works once, and dies on first successful sign-in or at five minutes, whichever comes first.
+  Asking again replaces the previous one. A dead password says so plainly.
+- **The gate:** the session it creates can reach `/set-password` and nothing else; every other API answers
+  403 `PASSWORD_SET_REQUIRED` until the student saves their own password. Then the account is normal and
+  the temporary password stops working.
+- **Audit:** `student.temp_password`, `auth.temp_password_used` and `auth.password_set` rows record who
+  generated it, for which account, when, and whether it was used.

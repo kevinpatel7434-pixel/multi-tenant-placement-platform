@@ -20,7 +20,27 @@ const clientDir = path.resolve(__dirname, '../../client/dist/client/browser');
  * @param {{ db: import('mongodb').Db, mode: string, serveClient?: boolean }} options
  */
 export function createApp({ db, mode, serveClient = true }) {
-    attachPersistence({ resetToSeed: () => resetToSeed(db) });
+    attachPersistence({
+        resetToSeed: () => resetToSeed(db),
+        // Auth reads and writes the user row straight in the database. A serverless
+        // instance keeps the whole working set in memory from its cold start, so a
+        // password changed by another instance is not in this one's copy.
+        readUsersByEmail: (email) => db.collection('users').find({ email }).toArray(),
+        readUserById: (id) => db.collection('users').findOne({ id }),
+        setUserPassword: (id, passwordHash) =>
+            db.collection('users').updateOne({ id }, { $set: { passwordHash } }),
+        // Temporary passwords a college hands to one student. Read and written in the
+        // database so any instance can check and burn them.
+        readTempPasswords: (userId) => db.collection('temp_passwords').find({ userId }).sort({ createdAt: -1 }).limit(10).toArray(),
+        markTempPasswordUsed: (id, usedAt) => db.collection('temp_passwords').updateOne({ id }, { $set: { usedAt } }),
+        setPasswordGate: (id, mustSetPassword) =>
+            db.collection('users').updateOne({ id }, { $set: { mustSetPassword } }),
+        // An email added later by the college must be visible to every instance, or a
+        // code requested on one instance would be looked up on another without it.
+        setUserEmail: (id, email) =>
+            db.collection('users').updateOne({ id }, { $set: { email, emailVerified: true } }),
+        readUserByIdFresh: (id) => db.collection('users').findOne({ id }),
+    });
 
     const app = express();
     app.disable('x-powered-by');

@@ -7,7 +7,8 @@ export const COLLECTIONS = [
     'tenants', 'users', 'student_profiles', 'skills', 'student_skills', 'companies',
     'drives', 'applications', 'interview_rounds', 'audit_logs', 'subscription_plans', 'tenant_subscriptions',
     'assessment_attempts', 'assessment_settings', 'aptitude_attempts', 'coding_attempts', 'mentors', 'bookings', 'announcements', 'recruiter_links',
-    'credit_unlocks', 'credit_ledger', 'notifications', 'payments',
+    'credit_unlocks', 'credit_ledger', 'notifications', 'payments', 'temp_passwords', 'tickets',
+    'platform_settings',
 ];
 
 // Memory array -> collection name, and back.
@@ -36,13 +37,19 @@ const TABLES = {
     assessmentSettings: 'assessment_settings',
     plans: 'subscription_plans',
     subscriptions: 'tenant_subscriptions',
+    tempPasswords: 'temp_passwords',
+    tickets: 'tickets',
+    platformSettings: 'platform_settings',
 };
 
 // Composite indexes lead with tenant_id on every tenant-owned collection.
 const INDEXES = [
     // Documents use camelCase fields; tenant_id from the specification is tenantId here.
-    ['users', { tenantId: 1, email: 1 }, { unique: true, partialFilterExpression: { tenantId: { $type: 'string' } } }],
+    // Accounts with no email at all are allowed now (a college can enrol a student who
+    // has none), so the unique index must ignore empty addresses.
+    ['users', { tenantId: 1, email: 1 }, { unique: true, name: 'users_tenant_email_unique', partialFilterExpression: { tenantId: { $type: 'string' }, email: { $gt: '' } } }],
     ['users', { tenantId: 1, role: 1 }, {}],
+    ['temp_passwords', { userId: 1, usedAt: 1 }, {}],
     ['student_profiles', { tenantId: 1, rollNo: 1 }, { unique: true }],
     ['student_profiles', { tenantId: 1, branch: 1 }, {}],
     ['student_skills', { tenantId: 1, studentId: 1, skillId: 1 }, { unique: true }],
@@ -57,11 +64,16 @@ const INDEXES = [
     ['tenant_subscriptions', { tenantId: 1, status: 1 }, {}],
     ['recruiter_links', { userId: 1, tenantId: 1 }, { unique: true }],
     ['recruiter_links', { tenantId: 1, status: 1 }, {}],
+    ['tickets', { tenantId: 1, status: 1 }, {}],
+    ['tickets', { raisedByUserId: 1, updatedAt: -1 }, {}],
     ['notifications', { userId: 1, createdAt: -1 }, {}],
     ['notifications', { userId: 1, readAt: 1 }, {}],
 ];
 
 export async function ensureSchema(mongoDb) {
+    // The email index changed shape: it used to treat "" as an address, so two
+    // no-email students in one college would collide. Drop the old one once.
+    try { await mongoDb.collection('users').dropIndex('tenantId_1_email_1'); } catch { /* already gone */ }
     for (const [name, spec, options] of INDEXES) {
         await mongoDb.collection(name).createIndex(spec, options);
     }

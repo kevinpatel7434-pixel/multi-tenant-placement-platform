@@ -60,7 +60,7 @@ import { MotivationComponent } from '../../core/motivation.component';
             <div class="card-body flush">
                 @if (bookings().length) {
                     <div class="table-wrap"><table class="table">
-                        <thead><tr><th>Student</th><th>When</th><th class="num">Fee</th><th>State</th><th>Rating</th><th>Join</th></tr></thead>
+                        <thead><tr><th>Student</th><th>When</th><th class="num">Fee</th><th>State</th><th>Rating</th><th>Join</th><th>Move</th></tr></thead>
                         <tbody>
                             @for (b of bookings(); track b.id) {
                                 <tr>
@@ -82,6 +82,11 @@ import { MotivationComponent } from '../../core/motivation.component';
                                             <button type="button" class="btn sm" (click)="join(b)"><app-icon name="play"></app-icon>{{ b.mentorJoinedAt ? 'Joined' : 'Join' }}</button>
                                         } @else { <span class="cell-sub">{{ b.settledAt ? b.settledAt.slice(0, 10) : '—' }}</span> }
                                     </td>
+                                    <td>
+                                        @if (b.status === 'HELD') {
+                                            <button type="button" class="btn ghost sm" (click)="startMove(b)">Reschedule</button>
+                                        } @else { <span class="cell-sub">—</span> }
+                                    </td>
                                 </tr>
                             }
                         </tbody>
@@ -89,6 +94,34 @@ import { MotivationComponent } from '../../core/motivation.component';
                 } @else { <div class="empty">No sessions booked yet.</div> }
             </div>
         </div>
+
+        @if (moving(); as mv) {
+            <div class="card" style="margin-top: 14px">
+                <div class="card-head">
+                    <div>
+                        <h2>Move {{ mv.studentName }}'s session</h2>
+                        <div class="card-title-note">The student is told, and every move is counted by the platform. Three in thirty days flags the account.</div>
+                    </div>
+                    <button type="button" class="btn ghost sm" (click)="cancelMove()"><app-icon name="close"></app-icon></button>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="field">
+                            <label class="label">New date and time</label>
+                            <input class="input" type="datetime-local" [(ngModel)]="moveAt" name="moveAt" />
+                        </div>
+                        <div class="field">
+                            <label class="label">Reason <span class="tiny muted">(optional)</span></label>
+                            <input class="input" [(ngModel)]="moveReason" name="moveReason" placeholder="Why the session has to move" />
+                        </div>
+                    </div>
+                    <div class="inline" style="gap: 8px; justify-content: flex-end">
+                        <button type="button" class="btn ghost" (click)="cancelMove()">Cancel</button>
+                        <button type="button" class="btn" [disabled]="movingBusy()" (click)="confirmMove()">{{ movingBusy() ? 'Saving...' : 'Move session' }}</button>
+                    </div>
+                </div>
+            </div>
+        }
 
         @if (student(); as st) {
             <div class="stage-modal-backdrop" (click)="closeStudent()">
@@ -169,6 +202,11 @@ export class MentorDashboardComponent implements OnInit {
     slotAt = '';
     slotMinutes = 45;
 
+    readonly moving = signal<Booking | null>(null);
+    readonly movingBusy = signal(false);
+    moveAt = '';
+    moveReason = '';
+
     readonly upcoming = () => this.bookings().filter((b) => b.status === 'HELD');
     readonly openSlots = () => (this.mentor()?.slots || []).filter((s) => !s.booked).length;
 
@@ -185,6 +223,31 @@ export class MentorDashboardComponent implements OnInit {
         this.api.joinBooking(b.id).subscribe({
             next: (res) => { this.message.set(res.booking.status === 'RELEASED' ? 'Both joined: the fee was released to your balance.' : 'Joined. Waiting for the student.'); this.load(); },
             error: (err) => this.error.set(errorText(err)),
+        });
+    }
+
+    startMove(b: Booking): void {
+        this.moving.set(b);
+        this.moveAt = '';
+        this.moveReason = '';
+        this.message.set('');
+    }
+
+    cancelMove(): void { this.moving.set(null); }
+
+    confirmMove(): void {
+        const b = this.moving();
+        if (!b) return;
+        if (!this.moveAt) { this.error.set('Pick the new date and time.'); return; }
+        this.movingBusy.set(true);
+        this.api.rescheduleBooking(b.id, new Date(this.moveAt).toISOString(), this.moveReason).subscribe({
+            next: () => {
+                this.movingBusy.set(false);
+                this.moving.set(null);
+                this.message.set('Session moved. The student has been told.');
+                this.load();
+            },
+            error: (err) => { this.movingBusy.set(false); this.error.set(errorText(err)); },
         });
     }
 

@@ -187,9 +187,24 @@ main { padding: 22px 24px 56px; min-width: 0; }
 .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.split { display: grid; grid-template-columns: 1.6fr 1fr; gap: 14px; align-items: start; }
-.split.wide { grid-template-columns: 2fr 1fr; }
-@media (max-width: 1080px) { .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .split, .split.wide { grid-template-columns: 1fr; } }
+/* Two-column dashboard rows. Each column is its own stack, so cards pack tight
+   and no hole is left under a short card; cards that share a row share its height. */
+.split { display: flex; align-items: stretch; gap: 16px; }
+.split > .col { display: flex; flex-direction: column; gap: 16px; flex: 1.6 1 0; min-width: 0; }
+.split > .col:last-child { flex-grow: 1; }
+.split.wide > .col { flex-grow: 2; }
+.split.wide > .col:last-child { flex-grow: 1; }
+.split > .card { flex: 1.6 1 0; min-width: 0; }
+.split > .card:last-child { flex-grow: 1; }
+.split.wide > .card { flex-grow: 2; }
+.split.wide > .card:last-child { flex-grow: 1; }
+/* the last card in a column takes up the slack, so the column ends level */
+.split > .col > .card:last-child { flex: 1 1 auto; }
+@media (max-width: 1080px) {
+  .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .split, .split.wide { flex-direction: column; align-items: stretch; }
+  .split > .col, .split > .card { flex: 1 1 auto; width: 100%; }
+}
 @media (max-width: 860px) { .g2, .g3, .g4 { grid-template-columns: 1fr; } .layout { grid-template-columns: 1fr; } }
 
 /* Department header band: logo, name, and the right rail of people and report. */
@@ -4368,3 +4383,153 @@ a.mob-head { text-decoration: none; color: inherit; -webkit-tap-highlight-color:
 
 /* The stage columns show skeleton lines, not "No candidates", while the list is still loading. */
 .stage-wait { padding: 10px 12px; }
+
+/* -------------------------------------------------- temporary password panel */
+.temp-card {
+  position: fixed; z-index: 95; right: 24px; bottom: 24px; width: min(420px, calc(100vw - 32px));
+  box-shadow: 0 24px 60px -24px rgba(16, 24, 40, .45);
+}
+.temp-pass {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 14px; border-radius: 12px; border: 1px dashed color-mix(in srgb, var(--cpp-accent) 40%, transparent);
+  background: color-mix(in srgb, var(--cpp-accent) 6%, transparent);
+}
+.temp-pass code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 17px; letter-spacing: .06em; color: var(--cpp-ink); }
+.temp-meta { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+@media (max-width: 860px) {
+  .temp-card { right: 8px; left: 8px; bottom: 76px; width: auto; }
+}
+
+/* -------------------------------------------------- the students table keeps its shape
+   Eight columns plus row actions. Headers stay on one line, a number never breaks across
+   lines, and the action buttons keep the width their labels need instead of being clipped.
+   On a phone the three actions move into one sheet behind a single button. */
+.table--students th, .table--students td { white-space: nowrap; }
+.table--students td:first-child { white-space: normal; min-width: 210px; }
+.table--students .num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.table--students td:nth-child(5) { white-space: normal; min-width: 150px; }
+.table--students .row-actions-cell { min-width: 320px; }
+.table--students .row-actions { flex-wrap: nowrap; }
+.table--students .row-actions .btn { white-space: nowrap; }
+.row-more { display: none; }
+.row-sheet { position: fixed; z-index: 95; left: 8px; right: 8px; bottom: 76px; }
+.row-sheet-actions { display: flex; flex-direction: column; gap: 8px; }
+.row-sheet-actions .btn { justify-content: flex-start; }
+@media (max-width: 860px) {
+  .table--students .row-actions { display: none; }
+  .table--students .row-actions-cell { min-width: 56px; }
+  .row-more { display: inline-flex; }
+}
+
+/* Students table: fixed column widths, scrolls instead of crushing headers and button labels */
+.table--students { table-layout: fixed; min-width: 1040px; }
+.table--students td { vertical-align: middle; }
+.table--students th:nth-child(5) { white-space: nowrap; }
+.table--students td:nth-child(5) { white-space: normal; }
+.table--students th, .table--students td { padding-left: 9px; padding-right: 9px; }
+.table--students .chip { white-space: nowrap; padding-left: 7px; padding-right: 7px; font-size: 11px; }
+.table--students td:nth-child(5) .inline { flex-wrap: wrap; row-gap: 4px; }
+.table--students .row-actions .btn { font-size: 12px; }
+.table--students .row-actions { gap: 6px; }
+.table--students .row-actions .btn { padding-left: 9px; padding-right: 9px; }
+.btn.icon-only { padding-left: 9px; padding-right: 9px; }
+
+/* Students on phones: cards, not a squeezed table */
+.s-cards { display: none; }
+@media (max-width: 860px) {
+  .students-table-wrap { display: none; }
+  .s-cards { display: grid; gap: 12px; padding: 12px; }
+  .s-card { border: 1px solid var(--line, rgba(15, 23, 42, .1)); border-radius: 14px; padding: 12px; display: grid; gap: 10px; background: rgba(255, 255, 255, .55); }
+  .s-card-top { display: flex; align-items: center; gap: 10px; }
+  .s-card-id { min-width: 0; flex: 1; }
+  .s-card-id .cell-sub { overflow-wrap: anywhere; }
+  .s-card-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+  .s-card-grid > div { display: flex; flex-direction: column; gap: 2px; }
+  .s-card-meter { display: flex; align-items: center; gap: 10px; }
+  .s-card-meter .meter { flex: 1; }
+  .s-k { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; opacity: .62; }
+  .s-v { font-weight: 600; }
+}
+
+/* The email in a student row is the control that adds or changes it */
+.table--students .email-link { font-size: inherit; text-align: left; }
+.email-card { position: fixed; z-index: 95; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(440px, calc(100vw - 32px)); }
+
+/* Support tickets: one list for every role, with the thread and its history */
+.table--tickets .row-click { cursor: pointer; }
+.table--tickets .row-click:hover { background: var(--cpp-accent-soft); }
+.thread { display: grid; gap: 10px; }
+.thread-msg { border: 1px solid var(--line, rgba(15, 23, 42, .1)); border-radius: 12px; padding: 10px 12px; background: rgba(255, 255, 255, .5); }
+.thread-msg.mine { border-color: var(--cpp-accent); background: var(--cpp-accent-soft); }
+.thread-who { font-size: 12.5px; font-weight: 650; margin-bottom: 4px; }
+.thread-body { white-space: pre-wrap; font-size: 14px; line-height: 1.5; }
+.event-log { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+
+/* Attention list and moderation controls */
+.attention { border-color: var(--cpp-bad); }
+.flag-list { margin: 0; padding-left: 16px; font-size: 13px; }
+.action-strip { display: grid; gap: 8px; padding: 10px 4px; }
+.action-strip .input { max-width: 520px; }
+.table--attention td { vertical-align: top; }
+
+.table--attention .inline { flex-wrap: nowrap; }
+.table--attention td:last-child { white-space: nowrap; }
+
+
+/* Wide layout: the brand keeps its own width, the college name truncates, and the
+   role line stays on one line, so nothing wraps into three lines at 1320px. */
+@media (min-width: 901px) {
+  .topbar { gap: 12px; }
+  .topbar .brand { flex: 0 0 auto; min-width: 214px; }
+  .topbar .brand > span { display: block; white-space: nowrap; min-width: 0; }
+  .topbar .brand-sub { display: block; max-width: 214px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topbar > .chip { flex: 0 0 auto; }
+  /* The pills wrap rather than clip: a cut stage name is worse than a taller bar. */
+  .stage-strip { flex: 1 1 auto; flex-wrap: wrap; row-gap: 6px; min-width: 0; }
+  .topbar-right { flex: 0 0 auto; }
+  .user-chip { flex: 0 0 auto; }
+  .user-chip strong, .user-chip span { white-space: nowrap; }
+  /* Numbers and their headers never touch in the activity tables */
+  .table--activity th, .table--activity td { padding-left: 12px; padding-right: 12px; }
+  .table--activity .num { text-align: right; padding-right: 16px; }
+}
+
+/* Attention rows: the three actions stay on one line at 1320px */
+.table--attention td:last-child .btn { padding-left: 9px; padding-right: 9px; }
+.table--attention td:last-child .inline { gap: 5px; }
+
+.table--activity td:first-child .cell-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.table--activity td:first-child { min-width: 0; }
+
+/* Activity tables size to their content; the wrapper scrolls if it must */
+.table--activity th { white-space: nowrap; }
+.table--activity td:first-child { white-space: nowrap; }
+.table--activity td:first-child .cell-sub { white-space: nowrap; overflow: visible; text-overflow: clip; }
+
+.table--attention th { white-space: nowrap; }
+.table--attention td:first-child { white-space: nowrap; }
+
+/* The attention table grows to fit its three actions instead of squeezing them */
+.table--attention { width: max-content; min-width: 100%; }
+
+/* Between 860 and 1400 the three row actions live behind the row menu, so the table
+   keeps its full labels and nothing is cut at the card edge. */
+@media (min-width: 861px) and (max-width: 1400px) {
+  .table--students { min-width: 0; }
+  .table--students col:nth-child(8) { width: 82px !important; }
+  .table--students .row-actions { display: none; }
+  .table--students .row-more { display: inline-flex; }
+}
+
+/* The college register: six columns of short values, so its heads and chips
+   never wrap into each other inside the dashboard row. */
+.table--colleges th { white-space: nowrap; }
+.table--colleges td .chip { white-space: nowrap; }
+.table--colleges td.cell-sub { white-space: nowrap; }
+
+/* A full-width activity log reads as two columns of entries instead of one
+   long sparse list on wide screens. */
+@media (min-width: 1100px) {
+  .activity-list { display: block; columns: 2; column-gap: 30px; }
+  .activity-list > div { break-inside: avoid; margin-bottom: 10px; }
+}

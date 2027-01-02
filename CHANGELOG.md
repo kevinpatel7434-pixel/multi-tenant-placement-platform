@@ -2,6 +2,48 @@
 
 One entry per pass. Newest first. Each entry says what changed in the app and what changed in the docs.
 
+## 2027-01-02 (temporary password from the placement cell)
+
+App
+- **A student who cannot get in can be helped from the college side.** Every row in the placement cell's
+  Students list carries a "Temp password" action. It makes a random, readable password (for example
+  `gygr-frmd-hkp3`), shows it once in a panel with a copy button and a live countdown, and never stores
+  the plaintext: only a scrypt hash reaches the database.
+- **Five minutes, one use.** The password is accepted once and dies on first successful sign-in or when
+  the five minutes run out, whichever comes first. Asking again replaces the previous one. A password that
+  is real but dead answers "That temporary password has expired or was already used. Ask your college for
+  a new one." instead of the generic wrong-password line.
+- **The temporary password opens one screen and nothing else.** The session it creates is gated: every
+  other API answers 403 `PASSWORD_SET_REQUIRED` until a new password is saved, and the app sends that
+  session to `/set-password`. After saving, the account is normal and the temporary password is dead.
+- **Recorded.** Each generation writes an audit row (`student.temp_password`) with who generated it, for
+  which student, and when; use and the later password change are audited too.
+- The rows live in a `temp_passwords` collection and are read and burned in MongoDB, so a generation made
+  on one serverless instance is honoured by any other.
+
+Docs
+- README section 23 documents the flow, its five-minute life and the gate.
+- This entry.
+
+## 2027-01-02 (password reset: the mailed link works, and the new password sticks on a hosted server)
+
+App
+- **The mailed reset link now sets a password.** `/reset-password?token=...` used to render the "enter your
+  email" step and ignore the token in the URL, so a link from the reset mail could not do what it said.
+  The page now checks the token with `GET /auth/reset-password`, goes straight to the new-password step,
+  and says plainly when a link has expired or was already used. The six-digit code route still works for
+  anyone who starts from the page.
+- **A password change is written to the database row, and sign-in reads it from there.** On a serverless
+  host every instance keeps its own copy of the data from its cold start, so a reset handled by one
+  instance could be invisible to the instance that answered the next sign-in: the new password was
+  rejected as wrong. `POST /auth/reset-password` now updates the `users` row in MongoDB directly, and
+  `POST /auth/login` reads the account rows from MongoDB before comparing, refreshing its own copy.
+- The reset page carries the product mark in its header, like the login and register pages.
+
+Docs
+- README section 22 records the reset flow and why auth reads the database.
+- This entry.
+
 ## 2027-01-02 (no zero before the answer arrives)
 
 App

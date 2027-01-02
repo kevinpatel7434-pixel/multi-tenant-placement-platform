@@ -39,7 +39,7 @@ import { AccountCardComponent } from '../../core/account-card.component';
                     <div class="pair">
                         <div class="field">
                             <label class="label">College name</label>
-                            <input class="input" [(ngModel)]="form.name" name="name" maxlength="80" placeholder="Tapi Institute of Technology" />
+                            <input class="input" [(ngModel)]="form.name" name="name" maxlength="80" placeholder="Your college name" />
                         </div>
                         <div class="field">
                             <label class="label">City</label>
