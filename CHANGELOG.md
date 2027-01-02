@@ -2,6 +2,39 @@
 
 One entry per pass. Newest first. Each entry says what changed in the app and what changed in the docs.
 
+## 2027-01-02 (login in dark mode, and the theme script under CSP)
+
+App
+- **The login card keeps dark ink in dark mode.** The card is a white glass surface in both themes, but
+  its text took the dark theme's near-white ink, so a typed email address was invisible on the white
+  field. The card's own ink, its inputs and its placeholders are now pinned to the light-surface colours.
+- **The pre-paint theme script is an external file.** It was inline in `index.html`, and the app's
+  Content-Security-Policy allows `script-src 'self'` only, so the browser refused it and a dark-mode
+  reload could still flash white before Angular started. It now lives in `public/theme-boot.js`.
+
+Docs
+- README section 20 records both.
+- This entry.
+
+## 2027-01-02 (the product mark, option A)
+
+App
+- **A real mark.** `app-brand-mark` draws the chosen direction: three steps climbing to a graduation cap,
+  in `currentColor` so it takes the accent of whichever theme it sits in. One component, used at every
+  size the product needs it.
+- **Where it now appears:** the app header (leading the "Campus Placement" wordmark), the login screen,
+  the register screen and the login aside panel, the boot screen, the page loader, and the payment
+  receipt header (drawn into the PDF with jsPDF, beside the platform name).
+- **Favicon.** `public/favicon.svg` carries the same mark, linked ahead of the old `.ico` so a browser
+  tab shows it.
+- **The college's own logo is untouched.** It still comes from the tenant's upload; in the header it now
+  sits at 16px in the tenant line beside the college name, so the product mark and the college's mark do
+  not compete for the same slot.
+
+Docs
+- README section 19 lists every place the mark appears and where the college logo stays.
+- This entry.
+
 ## 2027-01-02 (phone: the profile page is reachable)
 
 App

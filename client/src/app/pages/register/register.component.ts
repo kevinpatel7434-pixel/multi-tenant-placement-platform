@@ -10,16 +10,17 @@ import { CollegeOption } from '../../core/api.service';
 import { IconComponent } from '../../core/icon.component';
 import { BusyDirective } from '../../core/busy.directive';
 import { CodeStepComponent } from '../../core/code-step.component';
+import { BrandMarkComponent } from '../../core/brand-mark.component';
 
 @Component({
     selector: 'app-register',
-    imports: [FormsModule, RouterLink, IconComponent, CodeStepComponent, BusyDirective],
+    imports: [FormsModule, RouterLink, IconComponent, CodeStepComponent, BusyDirective, BrandMarkComponent],
     template: `
         <div [class.login-wrap]="!embedded">
             @if (!embedded) {
             <header class="land-top auth-landing-top">
                 <a class="land-brand" routerLink="/" (click)="leave($event)">
-                    <span class="brand-mark">CPP</span>
+                    <app-brand-mark class="brand-mark-svg" [size]="30" />
                     <span class="land-brand-text">Campus Placement<span class="brand-sub">Skill tests, drives and offers</span></span>
                 </a>
                 <nav class="land-nav" aria-label="Sections">

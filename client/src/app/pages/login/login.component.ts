@@ -8,16 +8,17 @@ import { Tenant, homeFor } from '../../core/models';
 import { IconComponent } from '../../core/icon.component';
 import { BusyDirective } from '../../core/busy.directive';
 import { CodeStepComponent } from '../../core/code-step.component';
+import { BrandMarkComponent } from '../../core/brand-mark.component';
 import { RegisterComponent } from '../register/register.component';
 
 @Component({
     selector: 'app-login',
-    imports: [FormsModule, RouterLink, IconComponent, CodeStepComponent, RegisterComponent, BusyDirective],
+    imports: [FormsModule, RouterLink, IconComponent, CodeStepComponent, RegisterComponent, BusyDirective, BrandMarkComponent],
     template: `
         <div class="login-wrap">
             <header class="land-top auth-landing-top">
                 <a class="land-brand" routerLink="/" (click)="leave($event)">
-                    <span class="brand-mark">CPP</span>
+                    <app-brand-mark class="brand-mark-svg" [size]="30" />
                     <span class="land-brand-text">Campus Placement<span class="brand-sub">Skill tests, drives and offers</span></span>
                 </a>
                 <nav class="land-nav" aria-label="Sections">
@@ -36,7 +37,7 @@ import { RegisterComponent } from '../register/register.component';
             <div class="auth-swap" [class.is-register]="mode() === 'register'">
                 <aside class="auth-aside">
                     <div class="auth-aside-top">
-                        <span class="auth-aside-brand"><span class="brand-mark">CPP</span><span>Campus Placement<small>Placement platform</small></span></span>
+                        <span class="auth-aside-brand"><app-brand-mark class="brand-mark-svg" [size]="30" /><span>Campus Placement<small>Placement platform</small></span></span>
                         <a routerLink="/" (click)="leave($event)">Back to home</a>
                     </div>
                     <div class="auth-aside-inner">

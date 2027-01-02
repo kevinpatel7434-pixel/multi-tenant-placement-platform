@@ -1018,3 +1018,26 @@ Nothing in the app shows a blank page while it waits, and nothing flickers when 
 Desktop: the name chip beside the theme button opens the role's profile page. Phone: that chip is hidden,
 so the header block (avatar + "Hello, <name>") is the link, and the phone menu carries a Profile row above
 Assistant. The header block is 44px tall so it is a comfortable touch target.
+
+## 19. The product mark
+
+The mark is three steps climbing to a graduation cap: three rounded bars, the left one faint, the right
+one full, and a cap above them. It is drawn once, in `client/src/app/core/brand-mark.component.ts`
+(`<app-brand-mark [size]="32" />`), in `currentColor`, so it takes the accent of the theme it is in.
+
+Where it appears: the app header (before the "Campus Placement" wordmark), the login screen, the register
+screen, the login aside panel, the boot screen in `index.html`, the page loader, the payment receipt PDF
+header, and `public/favicon.svg` for the browser tab.
+
+The college's own logo is not replaced. It comes from the tenant's uploaded logo and, in the header, sits
+at 16px in the tenant line beside the college name.
+
+## 20. Login in dark mode, and the theme script
+
+The login card is a white glass surface in both themes, so everything written on it stays dark ink even
+when the app is in dark mode: the card's text, its inputs, its selects and its placeholders are pinned to
+the light-surface colours. Before this, a typed email address was near-white on white.
+
+The theme is read before the first paint so a dark-mode reload does not flash white. That script lives in
+`client/public/theme-boot.js`, not inline in `index.html`, because the server sends
+`script-src 'self'` and the browser refuses inline scripts under that policy.

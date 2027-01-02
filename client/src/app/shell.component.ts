@@ -9,6 +9,7 @@ import { ThemeService } from './core/theme.service';
 import { DuoIconName, IconComponent } from './core/icon.component';
 import { CandidateRecordComponent } from './core/candidate-record.component';
 import { AvatarComponent } from './core/avatar.component';
+import { BrandMarkComponent } from './core/brand-mark.component';
 import { CachedImageDirective } from './core/cached-image.directive';
 import { SkeletonComponent } from './core/skeleton.component';
 import { BusyDirective } from './core/busy.directive';
@@ -33,7 +34,7 @@ const QUICK_FALLBACK_TINT = '#3b53c9';
 
 @Component({
     selector: 'app-shell',
-    imports: [RouterOutlet, RouterLink, RouterLinkActive, IconComponent, CandidateRecordComponent, FormsModule, AvatarComponent, CachedImageDirective, SkeletonComponent, BusyDirective],
+    imports: [RouterOutlet, RouterLink, RouterLinkActive, IconComponent, CandidateRecordComponent, FormsModule, AvatarComponent, BrandMarkComponent, CachedImageDirective, SkeletonComponent, BusyDirective],
     template: `
         <div class="app-shell" [style.--college]="accent()">
             @if (bellOpen()) {
@@ -49,14 +50,15 @@ const QUICK_FALLBACK_TINT = '#3b53c9';
                     <app-icon class="mob-head-go" name="arrowright" aria-hidden="true"></app-icon>
                 </a>
                 <div class="brand">
-                    @if (auth.logoUrl(); as logo) {
-                        <img class="brand-mark-img" [appCachedImage]="logo" [alt]="auth.tenantName() + ' logo'" />
-                    } @else {
-                        <span class="brand-mark">{{ logoText() }}</span>
-                    }
+                    <app-brand-mark class="brand-mark-svg" [size]="34" />
                     <span>
                         Campus Placement
-                        <div class="brand-sub">{{ auth.tenantName() }}</div>
+                        <div class="brand-sub">
+                            @if (auth.logoUrl(); as logo) {
+                                <img class="brand-tenant-logo" [appCachedImage]="logo" [alt]="auth.tenantName() + ' logo'" />
+                            }
+                            {{ auth.tenantName() }}
+                        </div>
                     </span>
                 </div>
 

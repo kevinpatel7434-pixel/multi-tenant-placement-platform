@@ -38,20 +38,36 @@ export class ReceiptService {
         const line: [number, number, number] = [226, 230, 238];
         const rupees = (n: number) => `Rs. ${Number(n || 0).toLocaleString('en-IN')}`;
 
-        // brand bar and header
+        // brand bar, the product mark, and the header
         doc.setFillColor(...accent);
         doc.rect(0, 0, W, 6, 'F');
+        const mark = (x0: number, y0: number, size: number) => {
+            const s = size / 48;
+            const bars: Array<[number, number, number, number, number]> = [
+                [6, 30, 9, 11, 0.45], [19, 24, 9, 17, 0.72], [32, 18, 9, 23, 1],
+            ];
+            doc.setFillColor(...accent);
+            for (const [bx, by, bw, bh, op] of bars) {
+                doc.saveGraphicsState();
+                doc.setGState(new (doc as unknown as { GState: new (o: { opacity: number }) => unknown }).GState({ opacity: op }));
+                doc.roundedRect(x0 + bx * s, y0 + by * s, bw * s, bh * s, 2.4 * s, 2.4 * s, 'F');
+                doc.restoreGraphicsState();
+            }
+            doc.triangle(x0 + 23.5 * s, y0 + 5 * s, x0 + 8 * s, y0 + 11.5 * s, x0 + 39 * s, y0 + 11.5 * s, 'F');
+            doc.triangle(x0 + 8 * s, y0 + 11.5 * s, x0 + 39 * s, y0 + 11.5 * s, x0 + 23.5 * s, y0 + 18 * s, 'F');
+        };
+        mark(M, 40, 26);
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(18);
         doc.setTextColor(...ink);
-        doc.text(receipt.platform || 'Campus Placement', M, 62);
+        doc.text(receipt.platform || 'Campus Placement', M + 36, 62);
 
         let subY = 80;
         if (receipt.college?.name) {
             doc.setFont('helvetica', 'normal');
             doc.setFontSize(10.5);
             doc.setTextColor(...soft);
-            doc.text(receipt.college.name, M, subY);
+            doc.text(receipt.college.name, M + 36, subY);
             subY += 15;
         }
         doc.setFont('helvetica', 'bold');

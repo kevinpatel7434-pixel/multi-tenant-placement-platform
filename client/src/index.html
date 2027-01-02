@@ -7,14 +7,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Campus placement platform: skill tests, drives and the hiring pipeline for four colleges.">
   <meta name="theme-color" content="#10306b">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="icon" type="image/x-icon" href="favicon.ico">
-  <script>
-    /* The theme is read before the first paint, so a dark-mode reload never flashes white. */
-    try {
-      var saved = localStorage.getItem('cpp.theme.v1');
-      if (saved === 'dark' || saved === 'light') document.documentElement.setAttribute('data-theme', saved);
-    } catch (e) { /* first visit, nothing saved */ }
-  </script>
+  <!-- The theme is read before the first paint, so a dark-mode reload never flashes white.
+       It is an external file because the app's CSP allows scripts from 'self' only. -->
+  <script src="theme-boot.js"></script>
   <style>
     /* The boot screen: it is on the page from the first paint, before any script runs, and
        Angular replaces it the moment the app mounts. Same mark, same colours as the app. */
@@ -28,10 +25,8 @@
     }
     html[data-theme="dark"] .boot { background: #0b1220; color: #5b86f0; }
     .boot svg { width: 60px; height: 60px; }
-    .boot-tile { fill: #e9eefb; stroke: rgba(16, 48, 107, .18); }
-    html[data-theme="dark"] .boot-tile { fill: #172542; stroke: rgba(91, 134, 240, .25); }
-    .boot-step-1 { animation: bootFill 1.5s ease-in-out infinite; }
-    .boot-step-2 { animation: bootFill 1.5s ease-in-out .18s infinite; }
+    .boot-step-1 { opacity: .45; animation: bootFill 1.5s ease-in-out infinite; }
+    .boot-step-2 { opacity: .72; animation: bootFill 1.5s ease-in-out .18s infinite; }
     .boot-step-3 { animation: bootFill 1.5s ease-in-out .36s infinite; }
     .boot-cap { animation: bootBob 1.5s ease-in-out infinite; transform-box: fill-box; transform-origin: center bottom; }
     .boot-text { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
@@ -54,22 +49,12 @@
 <body>
   <app-root>
     <div class="boot" role="status" aria-live="polite">
-      <svg viewBox="0 0 64 64" aria-hidden="true">
-        <defs>
-          <linearGradient id="boot-grad" x1="0" y1="1" x2="1" y2="0">
-            <stop offset="0" stop-color="currentColor" stop-opacity=".55"></stop>
-            <stop offset="1" stop-color="currentColor"></stop>
-          </linearGradient>
-        </defs>
-        <rect class="boot-tile" x="1" y="1" width="62" height="62" rx="14"></rect>
-        <rect class="boot-step-1" x="13" y="42" width="11" height="9" rx="2.5" fill="url(#boot-grad)"></rect>
-        <rect class="boot-step-2" x="26.5" y="34" width="11" height="17" rx="2.5" fill="url(#boot-grad)"></rect>
-        <rect class="boot-step-3" x="40" y="26" width="11" height="25" rx="2.5" fill="url(#boot-grad)"></rect>
-        <g class="boot-cap">
-          <path d="M32 10.5 50 18l-18 7.5L14 18z" fill="currentColor"></path>
-          <path d="M22 21.5v6.2c0 2.6 4.5 4.3 10 4.3s10-1.7 10-4.3v-6.2" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"></path>
-          <path d="M50 18v8.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path>
-        </g>
+      <svg viewBox="0 0 48 48" aria-hidden="true">
+        <rect class="boot-step-1" x="6" y="30" width="9" height="11" rx="2.4" fill="currentColor"></rect>
+        <rect class="boot-step-2" x="19" y="24" width="9" height="17" rx="2.4" fill="currentColor"></rect>
+        <rect class="boot-step-3" x="32" y="18" width="9" height="23" rx="2.4" fill="currentColor"></rect>
+        <path class="boot-cap" d="M23.5 5 8 11.5l15.5 6.5L39 11.5 23.5 5Z" fill="currentColor"></path>
+        <path class="boot-cap" d="M13 15v5.6c0 2.7 4.7 4.9 10.5 4.9S34 23.3 34 20.6V15l-10.5 4.4L13 15Z" fill="currentColor" opacity=".55"></path>
       </svg>
       <div class="boot-text"><strong>Campus Placement</strong><span>Getting your page ready</span></div>
       <div class="boot-bar"><i></i></div>

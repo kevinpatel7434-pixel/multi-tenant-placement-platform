@@ -4330,3 +4330,27 @@ a.mob-head { text-decoration: none; color: inherit; -webkit-tap-highlight-color:
   .topbar a.mob-head:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--cpp-accent-soft); }
   .mob-head-go { display: block; width: 15px; height: 15px; flex: 0 0 auto; color: var(--cpp-ink-3); opacity: .65; }
 }
+
+/* -------------------------------------------------- the product mark */
+.brand-mark-svg { display: inline-flex; align-self: center; flex: 0 0 auto; }
+.land-brand .brand-mark-svg, .auth-aside-brand .brand-mark-svg { margin-right: 1px; }
+
+/* The college's own logo stays: it sits in the tenant line beside the college name, small,
+   while the header's leading mark is the product mark. */
+.brand-sub { display: flex; align-items: center; gap: 6px; }
+.brand-tenant-logo { width: 16px; height: 16px; border-radius: 4px; object-fit: contain; background: #fff; flex: 0 0 auto; }
+
+/* -------------------------------------------------- the login card is a light surface in both themes
+   The card keeps its white glass in dark mode, so everything written on it stays dark ink.
+   Without this the dark theme's near-white text landed on a white card and typed text vanished. */
+.login-card, .login-card h1, .login-card h2, .login-card label, .login-card strong, .login-card p, .login-card .muted {
+  color: #17243a;
+}
+.login-card .muted, .login-card p.muted { color: #5a6a82; }
+.login-card input, .login-card select, .login-card textarea {
+  color: #101828;
+  background: #ffffff;
+  border-color: #dce2eb;
+}
+.login-card input::placeholder, .login-card textarea::placeholder { color: #98a2b3; }
+.login-card select option { color: #101828; background: #ffffff; }
