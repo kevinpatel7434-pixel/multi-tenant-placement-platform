@@ -3,12 +3,13 @@ import { FormsModule } from '@angular/forms';
 import { ApiService, BulkStudentResult, CgpaQueueRow, errorText } from '../../core/api.service';
 import { Student } from '../../core/models';
 import { IconComponent } from '../../core/icon.component';
+import { SkeletonComponent } from '../../core/skeleton.component';
 import { AvatarComponent } from '../../core/avatar.component';
 import { AssetCacheService } from '../../core/asset-cache.service';
 
 @Component({
     selector: 'app-tpo-students',
-    imports: [FormsModule, IconComponent, AvatarComponent],
+    imports: [SkeletonComponent, FormsModule, IconComponent, AvatarComponent],
     template: `
         <div class="page-head">
             <div>
@@ -95,7 +96,7 @@ import { AssetCacheService } from '../../core/asset-cache.service';
             </select>
             <label class="checkline" style="margin: 0"><input type="checkbox" [ngModel]="verifiedOnly()" (ngModelChange)="verifiedOnly.set($event)" name="verifiedOnly" /> Verified badges only</label>
             <span class="spacer"></span>
-            <span class="chip">{{ filtered().length }} students</span>
+            <span class="chip">@if (loading()) { <span class="chip-wait" aria-hidden="true"></span> } @else { {{ filtered().length }} } students</span>
         </div>
 
         <div class="card">
@@ -148,7 +149,7 @@ import { AssetCacheService } from '../../core/asset-cache.service';
                                     </td>
                                 </tr>
                             } @empty {
-                                <tr><td colspan="8"><div class="empty">No student matches those filters.</div></td></tr>
+                                <tr><td colspan="8">@if (loading()) { <app-skeleton kind="rows" [count]="5" /> } @else { <div class="empty">No student matches those filters.</div> }</td></tr>
                             }
                         </tbody>
                     </table>
@@ -395,9 +396,10 @@ export class TpoStudentsComponent implements OnInit {
         });
     });
     readonly verifiedFilter = (b: { badgeStatus: string }) => b.badgeStatus === 'verified';
+    readonly loading = signal(true);
 
     ngOnInit(): void {
-        this.api.students().subscribe({ next: (res) => this.students.set(res.students), error: (err) => this.error.set(errorText(err)) });
+        this.api.students().subscribe({ next: (res) => { this.students.set(res.students); this.loading.set(false); }, error: (err) => { this.loading.set(false); this.error.set(errorText(err)); } });
         this.loadQueue();
     }
 

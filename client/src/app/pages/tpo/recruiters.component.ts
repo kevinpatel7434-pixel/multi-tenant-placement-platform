@@ -13,7 +13,7 @@ import { MORPH_MS, morphAction } from '../../core/micro';
                 <h1>Recruiters</h1>
                 <p class="sub">Companies that asked to hire from this college. Approve the ones you want on your drives.</p>
             </div>
-            <div class="page-actions"><span class="chip warn">{{ pending().length }} waiting</span></div>
+            <div class="page-actions"><span class="chip warn">@if (loading()) { <span class="chip-wait" aria-hidden="true"></span> } @else { {{ pending().length }} } waiting</span></div>
         </div>
 
         @if (error()) { <div class="notice bad" style="margin-bottom: 14px">{{ error() }}</div> }
@@ -90,6 +90,7 @@ import { MORPH_MS, morphAction } from '../../core/micro';
     `,
 })
 export class TpoRecruitersComponent implements OnInit {
+    readonly loading = signal(true);
     private readonly api = inject(ApiService);
     readonly pending = signal<RecruiterLink[]>([]);
     readonly approved = signal<RecruiterLink[]>([]);
@@ -103,8 +104,8 @@ export class TpoRecruitersComponent implements OnInit {
 
     load(): void {
         this.api.tpoRecruiters().subscribe({
-            next: (res) => { this.pending.set(res.pending); this.approved.set(res.approved); this.rejected.set(res.rejected); },
-            error: (err) => this.error.set(errorText(err)),
+            next: (res) => { this.pending.set(res.pending); this.approved.set(res.approved); this.rejected.set(res.rejected); this.loading.set(false); },
+            error: (err) => { this.loading.set(false); this.error.set(errorText(err)); },
         });
     }
 

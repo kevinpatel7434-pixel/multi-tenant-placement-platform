@@ -1041,3 +1041,15 @@ the light-surface colours. Before this, a typed email address was near-white on 
 The theme is read before the first paint so a dark-mode reload does not flash white. That script lives in
 `client/public/theme-boot.js`, not inline in `index.html`, because the server sends
 `script-src 'self'` and the browser refuses inline scripts under that policy.
+
+## 21. A count is shown only once its list has resolved
+
+A number and an empty state are answers, so neither is shown while its list is still loading:
+
+- counters (`.chip-wait`) hold a small shimmer bar instead of `0`: student job board, My applications,
+  recruiter and TPO pipeline, TPO student list, pending recruiters;
+- empty states (`No candidates in this stage`, `No student matches those filters`) are replaced by
+  `app-skeleton` rows or lines until the request resolves.
+
+Each list owns a `loading` signal that starts `true` and is cleared in both the success and the error
+branch of its request.

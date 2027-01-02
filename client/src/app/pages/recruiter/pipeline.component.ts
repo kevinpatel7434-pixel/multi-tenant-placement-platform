@@ -29,7 +29,7 @@ const COLUMNS = [
                 <p class="sub">Schedule rounds, record scorecards and extend offers. Students answer the offer themselves.</p>
             </div>
             <div class="page-actions">
-                <span class="chip">{{ filtered().length }} candidates</span>
+                <span class="chip">@if (loading()) { <span class="chip-wait" aria-hidden="true"></span> } @else { {{ filtered().length }} } candidates</span>
                 <button type="button" class="btn ghost sm" [class.active]="viewMode() === 'kanban'" (click)="viewMode.set('kanban')">Board View</button>
                 <button type="button" class="btn ghost sm" [class.active]="viewMode() === 'table'" (click)="viewMode.set('table')">Table</button>
             </div>
@@ -66,7 +66,7 @@ const COLUMNS = [
             <div class="card-body pipeline-bulk-actions">
                 <label class="pipeline-select-all">
                     <input type="checkbox" [checked]="allVisibleSelected()" [indeterminate]="partiallySelected()" (change)="toggleAllVisible()" />
-                    Select all filtered ({{ filtered().length }})
+                    Select all filtered @if (loading()) { <span class="chip-wait" aria-hidden="true"></span> } @else { ({{ filtered().length }}) }
                 </label>
                 <span class="chip">{{ selectedIds().length }} selected</span>
                 <button type="button" class="btn sm" [disabled]="!selectedIds().length" (click)="bulkShortlist()">Shortlist selected</button>
@@ -125,10 +125,12 @@ const COLUMNS = [
                     <section class="card pipeline-section" [id]="'stage-' + col.stage" [class.is-focus]="stageFilter() === col.stage">
                         <div class="card-head">
                             <h2>{{ col.label }}</h2>
-                            <span class="right chip">{{ byStage(col.stage).length }} {{ byStage(col.stage).length === 1 ? 'candidate' : 'candidates' }}</span>
+                            <span class="right chip">@if (loading()) { <span class="chip-wait" aria-hidden="true"></span> } @else { {{ byStage(col.stage).length }} {{ byStage(col.stage).length === 1 ? 'candidate' : 'candidates' }} }</span>
                         </div>
                         <div class="card-body flush">
-                            @if (byStage(col.stage).length) {
+                            @if (loading()) {
+                                <div class="stage-wait"><app-skeleton kind="lines" [count]="3" /></div>
+                            } @else if (byStage(col.stage).length) {
                                 <div class="stage-rows">
                                     @for (app of byStage(col.stage); track app.id) {
                                         <div class="stage-row">

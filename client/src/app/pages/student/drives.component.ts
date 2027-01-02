@@ -17,7 +17,7 @@ import { TiltDirective } from '../../core/tilt';
                 <h1>Job board</h1>
                 <p class="sub">Every drive open to your college, with the eligibility checks already run for you.</p>
             </div>
-            <div class="page-actions"><span class="chip">{{ open().length }} open drives</span></div>
+            <div class="page-actions"><span class="chip">@if (loading()) { <span class="chip-wait" aria-hidden="true"></span> } @else { {{ open().length }} } open drives</span></div>
         </div>
 
         @if (error()) { <div class="notice bad" style="margin-bottom: 14px">{{ error() }}</div> }
@@ -38,7 +38,7 @@ import { TiltDirective } from '../../core/tilt';
             <label class="checkline" style="margin: 0"><input type="checkbox" [ngModel]="eligibleOnly()" (ngModelChange)="eligibleOnly.set($event)" name="driveEligible" /> Eligible only</label>
             @if (filtersOn()) { <button type="button" class="btn ghost sm" (click)="clearFilters()">Clear filters</button> }
             <span class="spacer"></span>
-            <span class="chip">{{ visible().length }} of {{ open().length }} open drives</span>
+            @if (loading()) { <span class="chip"><span class="chip-wait" aria-hidden="true"></span> open drives</span> } @else { <span class="chip">{{ visible().length }} of {{ open().length }} open drives</span> }
         </div>
 
         <div class="grid g2">

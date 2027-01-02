@@ -2,13 +2,14 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService, LockedDrive, errorText } from '../../core/api.service';
 import { IconComponent } from '../../core/icon.component';
+import { SkeletonComponent } from '../../core/skeleton.component';
 import { AvatarComponent } from '../../core/avatar.component';
 import { AssetCacheService } from '../../core/asset-cache.service';
 import { Application, Drive, Skill } from '../../core/models';
 
 @Component({
     selector: 'app-recruiter-applicants',
-    imports: [FormsModule, IconComponent, AvatarComponent],
+    imports: [SkeletonComponent, FormsModule, IconComponent, AvatarComponent],
     template: `
         <div class="page-head">
             <div>
@@ -48,7 +49,7 @@ import { Application, Drive, Skill } from '../../core/models';
                 @for (s of skills(); track s.id) { <option [value]="s.id">{{ s.name }} verified</option> }
             </select>
             <span class="spacer"></span>
-            <span class="chip">{{ filtered().length }} candidates</span>
+            <span class="chip">@if (loading()) { <span class="chip-wait" aria-hidden="true"></span> } @else { {{ filtered().length }} } candidates</span>
         </div>
 
         <div class="card">
@@ -90,7 +91,7 @@ import { Application, Drive, Skill } from '../../core/models';
                                     </td>
                                 </tr>
                             } @empty {
-                                <tr><td colspan="6"><div class="empty">No candidate matches those filters.</div></td></tr>
+                                <tr><td colspan="6">@if (loading()) { <app-skeleton kind="rows" [count]="5" /> } @else { <div class="empty">No candidate matches those filters.</div> }</td></tr>
                             }
                         </tbody>
                     </table>
@@ -117,6 +118,7 @@ export class RecruiterApplicantsComponent implements OnInit {
     readonly message = signal('');
     readonly locked = signal<LockedDrive[]>([]);
     readonly busy = signal(false);
+    readonly loading = signal(true);
     readonly stages = ['applied', 'shortlisted', 'aptitude', 'technical', 'hr', 'offer_extended', 'offer_accepted', 'rejected'];
     driveId = '';
     stage = '';
@@ -130,8 +132,8 @@ export class RecruiterApplicantsComponent implements OnInit {
 
     load(): void {
         this.api.applications().subscribe({
-            next: (res) => { this.apps.set(res.applications); this.locked.set(res.locked || []); },
-            error: (err) => this.error.set(errorText(err)),
+            next: (res) => { this.apps.set(res.applications); this.locked.set(res.locked || []); this.loading.set(false); },
+            error: (err) => { this.loading.set(false); this.error.set(errorText(err)); },
         });
     }
 

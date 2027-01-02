@@ -14,7 +14,7 @@ import { SkeletonComponent } from '../../core/skeleton.component';
                 <h1>My applications</h1>
                 <p class="sub">Live stage, interview schedule and offers in one place.</p>
             </div>
-            <div class="page-actions"><span class="chip">{{ apps().length }} applications</span></div>
+            <div class="page-actions"><span class="chip">@if (loading()) { <span class="chip-wait" aria-hidden="true"></span> } @else { {{ apps().length }} } applications</span></div>
         </div>
 
         @if (error()) { <div class="notice bad" style="margin-bottom: 14px">{{ error() }}</div> }

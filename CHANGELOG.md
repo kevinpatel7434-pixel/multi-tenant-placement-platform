@@ -2,6 +2,23 @@
 
 One entry per pass. Newest first. Each entry says what changed in the app and what changed in the docs.
 
+## 2027-01-02 (no zero before the answer arrives)
+
+App
+- **Counters wait for their list.** A count that has not loaded yet now shows a small shimmer bar
+  (`.chip-wait`) instead of `0`. A zero is a real answer, and showing one mid-load reads as "there are
+  no drives" rather than "still loading". Gated: the student job board ("open drives", both chips), My
+  applications ("applications"), the recruiter pipeline ("candidates", the per-stage counts and
+  "Select all filtered"), the TPO pipeline, the TPO student list ("students") and the pending recruiters
+  count.
+- **Empty states wait too.** The recruiter and TPO pipeline columns and the TPO student table and the
+  recruiter applicant table showed "No candidates in this stage" / "No student matches those filters"
+  while the request was still out. They now show skeleton lines or rows until the data lands.
+
+Docs
+- README section 21 records the rule: a count or an empty state is only shown once its list has resolved.
+- This entry.
+
 ## 2027-01-02 (login in dark mode, and the theme script under CSP)
 
 App

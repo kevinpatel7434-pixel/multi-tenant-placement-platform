@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ApiService, TimelineEvent, errorText } from '../../core/api.service';
 import { Application } from '../../core/models';
 import { IconComponent } from '../../core/icon.component';
+import { SkeletonComponent } from '../../core/skeleton.component';
 import { CandidateRecordComponent } from '../../core/candidate-record.component';
 import { MORPH_MS, morphAction } from '../../core/micro';
 
@@ -20,14 +21,14 @@ const COLUMNS = [
 
 @Component({
     selector: 'app-tpo-pipeline',
-    imports: [FormsModule, IconComponent, CandidateRecordComponent],
+    imports: [SkeletonComponent, FormsModule, IconComponent, CandidateRecordComponent],
     template: `
         <div class="page-head">
             <div>
                 <h1>Pipeline &amp; offers</h1>
                 <p class="sub">Schedule rounds, review candidates and move them through each hiring stage.</p>
             </div>
-            <div class="page-actions"><span class="chip">{{ apps().length }} candidates</span></div>
+            <div class="page-actions"><span class="chip">@if (loading()) { <span class="chip-wait" aria-hidden="true"></span> } @else { {{ apps().length }} } candidates</span></div>
         </div>
 
         @if (error()) { <div class="notice bad" style="margin-bottom: 14px">{{ error() }}</div> }
@@ -38,10 +39,12 @@ const COLUMNS = [
                 <section class="card pipeline-section" [id]="'stage-' + col.stage" [class.is-focus]="stageFilter() === col.stage">
                     <div class="card-head">
                         <h2>{{ col.label }}</h2>
-                        <span class="right chip">{{ byStage(col.stage).length }} {{ byStage(col.stage).length === 1 ? 'candidate' : 'candidates' }}</span>
+                        <span class="right chip">@if (loading()) { <span class="chip-wait" aria-hidden="true"></span> } @else { {{ byStage(col.stage).length }} {{ byStage(col.stage).length === 1 ? 'candidate' : 'candidates' }} }</span>
                     </div>
                     <div class="card-body flush">
-                        @if (byStage(col.stage).length) {
+                        @if (loading()) {
+                            <div class="stage-wait"><app-skeleton kind="lines" [count]="3" /></div>
+                        } @else if (byStage(col.stage).length) {
                             <div class="stage-rows">
                                 @for (app of byStage(col.stage); track app.id) {
                                     <div class="stage-row">
@@ -119,6 +122,7 @@ const COLUMNS = [
     `,
 })
 export class TpoPipelineComponent implements OnInit {
+    readonly loading = signal(true);
     private readonly api = inject(ApiService);
     readonly apps = signal<Application[]>([]);
     readonly error = signal('');
@@ -156,7 +160,7 @@ export class TpoPipelineComponent implements OnInit {
     }
 
     load(): void {
-        this.api.applications().subscribe({ next: (res) => this.apps.set(res.applications), error: (err) => this.error.set(errorText(err)) });
+        this.api.applications().subscribe({ next: (res) => { this.apps.set(res.applications); this.loading.set(false); }, error: (err) => { this.loading.set(false); this.error.set(errorText(err)); } });
     }
 
     byStage(stage: string): Application[] { return this.apps().filter((a) => a.currentStage === stage); }
