@@ -1,6 +1,9 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ApiService, Booking, MentorCard, errorText } from '../../core/api.service';
+import { ApiService, Booking, MentorCard, Payment, errorText } from '../../core/api.service';
+import { PaymentSuccessComponent } from '../../core/payment-success.component';
+import { PaymentsListComponent } from '../../core/payments-list.component';
+import { BusyDirective } from '../../core/busy.directive';
 import { IconComponent } from '../../core/icon.component';
 import { AvatarComponent } from '../../core/avatar.component';
 
@@ -10,7 +13,7 @@ import { AvatarComponent } from '../../core/avatar.component';
  */
 @Component({
     selector: 'app-student-mentors',
-    imports: [FormsModule, IconComponent, AvatarComponent],
+    imports: [FormsModule, IconComponent, AvatarComponent, PaymentSuccessComponent, PaymentsListComponent, BusyDirective],
     template: `
         <div class="page-head">
             <div>
@@ -22,6 +25,7 @@ import { AvatarComponent } from '../../core/avatar.component';
 
         @if (error()) { <div class="notice bad" style="margin-bottom: 12px">{{ error() }}</div> }
         @if (message()) { <div class="notice ok" style="margin-bottom: 12px">{{ message() }}</div> }
+        <app-payment-success [payment]="payment()" />
 
         <div class="card" style="margin-bottom: 14px">
             <div class="card-head"><h2>Available mentors</h2></div>
@@ -46,7 +50,7 @@ import { AvatarComponent } from '../../core/avatar.component';
                                 <td>
                                     <div class="inline" style="gap: 6px">
                                         @for (s of freeSlots(m); track s.id) {
-                                            <button type="button" class="btn sm ghost" (click)="book(m, s.id)">{{ s.startsAt.slice(5, 16).replace('T', ' ') }}</button>
+                                            <button type="button" class="btn sm ghost" [appBusy]="booking() === s.id" (click)="book(m, s.id)">{{ s.startsAt.slice(5, 16).replace('T', ' ') }}</button>
                                         } @empty { <span class="cell-sub">No open slots</span> }
                                     </div>
                                 </td>
@@ -121,12 +125,17 @@ import { AvatarComponent } from '../../core/avatar.component';
                 }
             </div>
         </div>
+
+        <app-payments-list [newPayment]="payment()" />
     `,
 })
 export class StudentMentorsComponent implements OnInit {
     private readonly api = inject(ApiService);
     readonly mentors = signal<MentorCard[]>([]);
     readonly bookings = signal<Booking[]>([]);
+    readonly payment = signal<Payment | null>(null);
+    /** The slot whose booking is in flight; its button spins and cannot be pressed again. */
+    readonly booking = signal('');
     readonly commissionPct = signal(15);
     readonly graceMinutes = signal(15);
     readonly error = signal('');
@@ -173,9 +182,16 @@ export class StudentMentorsComponent implements OnInit {
     }
 
     book(m: MentorCard, slotId: string): void {
+        if (this.booking()) return;
+        this.booking.set(slotId);
         this.api.bookMentor({ mentorId: m.id, slotId }).subscribe({
-            next: () => { this.message.set(`Booked with ${m.name}. The fee is held in the simulated escrow.`); this.load(); },
-            error: (err) => this.error.set(errorText(err)),
+            next: (res) => {
+                this.booking.set('');
+                this.payment.set(res.payment || null);
+                this.message.set(`Booked with ${m.name}. The fee is held in the simulated escrow.`);
+                this.load();
+            },
+            error: (err) => { this.booking.set(''); this.error.set(errorText(err)); },
         });
     }
 

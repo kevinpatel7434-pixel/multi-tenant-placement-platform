@@ -1,12 +1,15 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { ApiService, errorText } from '../../core/api.service';
+import { ApiService, Payment, errorText } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { Plan, Subscription, TenantUsage } from '../../core/models';
 import { IconComponent } from '../../core/icon.component';
+import { PaymentSuccessComponent } from '../../core/payment-success.component';
+import { PaymentsListComponent } from '../../core/payments-list.component';
+import { BusyDirective } from '../../core/busy.directive';
 
 @Component({
     selector: 'app-tpo-plan',
-    imports: [IconComponent],
+    imports: [IconComponent, PaymentSuccessComponent, PaymentsListComponent, BusyDirective],
     template: `
         <div class="page-head">
             <div>
@@ -17,6 +20,7 @@ import { IconComponent } from '../../core/icon.component';
 
         @if (error()) { <div class="notice bad" style="margin-bottom: 14px">{{ error() }}</div> }
         @if (message()) { <div class="notice ok" style="margin-bottom: 14px">{{ message() }}</div> }
+        <app-payment-success [payment]="payment()" />
 
         <div class="split" style="margin-bottom: 18px">
             <div class="card">
@@ -111,9 +115,12 @@ import { IconComponent } from '../../core/icon.component';
         <p class="tiny muted" style="margin-top: 14px">
             Activation is simulated for this project: no payment gateway is called, and the plan applies immediately.
         </p>
+
+        <app-payments-list [newPayment]="payment()" />
     `,
 })
 export class TpoPlanComponent implements OnInit {
+    readonly payment = signal<Payment | null>(null);
     readonly auth = inject(AuthService);
     private readonly api = inject(ApiService);
     readonly plans = signal<Plan[]>([]);
@@ -163,6 +170,7 @@ export class TpoPlanComponent implements OnInit {
             next: (res) => {
                 this.sub.set(res.subscription);
                 this.usage.set(res.usage);
+                this.payment.set(res.payment || null);
                 this.message.set(`${plan.name} plan activated (simulated payment). The new limits apply now.`);
                 this.auth.refresh();
             },

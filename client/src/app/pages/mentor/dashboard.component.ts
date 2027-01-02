@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService, Booking, MentorCard, MentorStudentView, errorText } from '../../core/api.service';
 import { IconComponent } from '../../core/icon.component';
+import { MotivationComponent } from '../../core/motivation.component';
 
 /**
  * Mentor home: the sessions booked with this mentor, the simulated escrow state
@@ -9,7 +10,7 @@ import { IconComponent } from '../../core/icon.component';
  */
 @Component({
     selector: 'app-mentor-dashboard',
-    imports: [FormsModule, IconComponent],
+    imports: [FormsModule, IconComponent, MotivationComponent],
     template: `
         <div class="page-head">
             <div>
@@ -20,6 +21,8 @@ import { IconComponent } from '../../core/icon.component';
                 <span class="chip warn">Payments are simulated</span>
             </div>
         </div>
+
+        <app-motivation />
 
         @if (error()) { <div class="notice bad" style="margin-bottom: 12px">{{ error() }}</div> }
         @if (message()) { <div class="notice ok" style="margin-bottom: 12px">{{ message() }}</div> }

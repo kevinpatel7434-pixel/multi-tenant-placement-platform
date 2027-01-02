@@ -3,11 +3,13 @@ import { RouterLink } from '@angular/router';
 import { ApiService, errorText } from '../../core/api.service';
 import { Application, Drive, Student } from '../../core/models';
 import { IconComponent } from '../../core/icon.component';
+import { MotivationComponent } from '../../core/motivation.component';
 import { DonutComponent } from '../../core/charts';
+import { SkeletonComponent } from '../../core/skeleton.component';
 
 @Component({
     selector: 'app-student-dashboard',
-    imports: [RouterLink, IconComponent, DonutComponent],
+    imports: [RouterLink, IconComponent, DonutComponent, MotivationComponent, SkeletonComponent],
     template: `
         <div class="page-head dashboard-hero">
             <div>
@@ -19,6 +21,8 @@ import { DonutComponent } from '../../core/charts';
                 <a class="btn" routerLink="/student/drives"><app-icon name="jobboard"></app-icon>Browse drives</a>
             </div>
         </div>
+
+        <app-motivation />
 
         @if (error()) { <div class="notice bad" style="margin-bottom: 14px">{{ error() }}</div> }
 
@@ -131,7 +135,7 @@ import { DonutComponent } from '../../core/charts';
                 </div>
             </div>
         } @else if (!error()) {
-            <div class="empty">Loading your dashboard...</div>
+            <app-skeleton kind="dashboard" />
         }
     `,
 })

@@ -3,12 +3,13 @@ import { FormsModule } from '@angular/forms';
 import { ApiService, errorText } from '../../core/api.service';
 import { Student } from '../../core/models';
 import { IconComponent } from '../../core/icon.component';
+import { BusyDirective } from '../../core/busy.directive';
 import { PhotoUploadComponent } from '../../core/photo-upload.component';
 import { AssetCacheService } from '../../core/asset-cache.service';
 
 @Component({
     selector: 'app-student-profile',
-    imports: [FormsModule, IconComponent, PhotoUploadComponent],
+    imports: [FormsModule, IconComponent, PhotoUploadComponent, BusyDirective],
     template: `
         <div class="page-head">
             <div>
@@ -46,13 +47,13 @@ import { AssetCacheService } from '../../core/asset-cache.service';
                             </div>
                             <div class="inline">
                                 <button type="button" class="btn ghost sm" (click)="openResume(s.id, r.uploadedAt)"><app-icon name="view"></app-icon>View</button>
-                                <button type="button" class="btn ghost sm" (click)="fileInput.click()" [disabled]="uploading()"><app-icon name="replace"></app-icon>{{ uploading() ? 'Uploading...' : 'Replace' }}</button>
+                                <button type="button" class="btn ghost sm" (click)="fileInput.click()" [appBusy]="uploading()"><app-icon name="replace"></app-icon>{{ uploading() ? 'Uploading...' : 'Replace' }}</button>
                                 <button type="button" class="btn danger sm" (click)="removeResume()" [disabled]="uploading()"><app-icon name="delete"></app-icon>Delete</button>
                             </div>
                         </div>
                     } @else {
                         <p class="tiny muted" style="margin-bottom: 10px">PDF only, up to 5 MB. Recruiters see it on your applications; your TPO sees it in the student list.</p>
-                        <button type="button" class="btn" (click)="fileInput.click()" [disabled]="uploading()"><app-icon name="upload"></app-icon>{{ uploading() ? 'Uploading...' : 'Upload resume' }}</button>
+                        <button type="button" class="btn" (click)="fileInput.click()" [appBusy]="uploading()"><app-icon name="upload"></app-icon>{{ uploading() ? 'Uploading...' : 'Upload resume' }}</button>
                     }
                     <input #fileInput type="file" accept="application/pdf,.pdf" hidden (change)="pick($event)" />
                     <p class="tiny muted" style="margin-top: 10px">
@@ -185,7 +186,7 @@ import { AssetCacheService } from '../../core/asset-cache.service';
                         </div>
 
                         <div class="inline">
-                            <button type="button" class="btn" (click)="save()"><app-icon name="save"></app-icon>Save profile</button>
+                            <button type="button" class="btn" [appBusy]="saving()" (click)="save()"><app-icon name="save"></app-icon>Save profile</button>
                             <button type="button" class="btn ghost" (click)="editing.set(false)">Cancel</button>
                         </div>
                     </div>
@@ -225,6 +226,7 @@ export class StudentProfileComponent implements OnInit {
         return 'Not submitted yet';
     }
     readonly uploading = signal(false);
+    readonly saving = signal(false);
     readonly resumeError = signal('');
     readonly resumeMessage = signal('');
     readonly storageMode = signal<'local' | 'cloudinary'>('local');
@@ -341,13 +343,14 @@ export class StudentProfileComponent implements OnInit {
     }
 
     save(): void {
+        this.saving.set(true);
         this.api.saveProfile({
             headline: this.form.headline, phone: this.form.phone, cgpa: this.form.cgpa,
             portfolioUrl: this.form.portfolio,
             backlogs: this.form.backlogs,
         }).subscribe({
-            next: (res) => { this.student.set(res.student); this.saved.set(true); setTimeout(() => this.saved.set(false), 2500); },
-            error: (err) => this.error.set(errorText(err)),
+            next: (res) => { this.student.set(res.student); this.saving.set(false); this.saved.set(true); setTimeout(() => this.saved.set(false), 2500); },
+            error: (err) => { this.saving.set(false); this.error.set(errorText(err)); },
         });
     }
 }

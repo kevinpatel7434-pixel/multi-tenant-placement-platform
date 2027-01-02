@@ -317,6 +317,23 @@ grade/CGPA. Entries can be added, removed and reordered, the first row is prefil
 record, and the preview and the generated PDF print every entry in that order. A master's, a second
 bachelor's or a PhD is another row rather than a replacement.
 
+### The motivation card
+
+Every role's dashboard opens with a progress card (`app-motivation`, fed by `GET /api/v1/motivation`):
+a ring, a headline that follows the numbers, one line of encouragement, the next reachable milestone,
+and the milestones themselves, filled when earned and pale when not.
+
+| Role | Milestones (all counted from the database) |
+| --- | --- |
+| Student | Profile complete, resume on file, first verified skill, aptitude cleared, first application, first offer |
+| Recruiter | First role posted, first candidate, first shortlist unlocked, ten candidates, first hire |
+| TPO | First student placed, ten placed, five drives open, marksheet queue clear, 25 verified badges |
+| Mentor | Listed on the platform, first session, five sessions, rating 4.5 or better, ten sessions |
+| Super admin | First college onboarded, 100 students enrolled, 10 drives posted, 100 applications, five colleges live |
+
+Nothing is invented: if the store has no number for a milestone, that milestone is not on the card.
+The card is on the dashboard only, not on the admin platform page.
+
 ## 6. Pages
 
 Login (college selector, four demo views, and a Register link), then per role:
@@ -861,7 +878,20 @@ no long-running process to run it, and a serverless filesystem is not a place to
 
 ### The bell
 Every signed-in role has a bell in the top bar with an unread count. It opens a panel of the newest
-50 notifications; opening one marks it read and follows its link, and **Mark all read** clears them.
+50 notifications; opening one marks it read and follows its link.
+
+Reading and clearing are separate. **Mark all read** only marks: every row stays where it is, with
+its dot gone. Clearing removes a notification for good, one at a time from the small `x` on the row,
+or all at once from **Clear all** in the header, which asks first ("Clear all 3 notifications?") so a
+stray tap cannot wipe the list. The `x` sits at 70% strength on a row and comes fully forward on
+hover or keyboard focus, and it is always visible at 36px on a phone, where there is no hover. Both
+actions answer with the fresh unread count, so the badge moves without a reload, and the removal is
+written to the store: a reload does not bring anything back. With nothing left the panel says
+"No notifications" instead of showing an empty box.
+
+`DELETE /api/v1/notifications/:id` removes one; `DELETE /api/v1/notifications` removes all of the
+caller's own. Neither touches anyone else's list.
+
 A notification is written when something happens to the person:
 
 | Event | Who is told |
@@ -945,3 +975,46 @@ are notified. `GET /api/v1/admin/companies`, `POST /api/v1/admin/companies/:id/v
 - **The student rates the session.** Once a session is RELEASED the student rates it 1 to 5 with an
   optional line, once per session. The rating is stored on the booking and averaged onto the mentor,
   so every mentor card shows it. `POST /api/v1/mentors/bookings/:id/rate`.
+
+### Payment slips
+- **Every successful payment leaves a slip.** A mentor session, a recruiter credit pack and a college
+  plan activation each write a row to `payments` and return it with their own response, so the page that
+  took the money can show a **Payment successful** card with **Download slip** on the spot. The amount
+  comes from the booking, pack or plan on the server, never from the request body.
+- **The Payments card** at the bottom of the mentor, credits and plan pages lists the caller's own paid
+  rows newest first, with the running total and a **Download slip** per row, so an older slip is never
+  lost. A payment just made joins the list at once. `GET /api/v1/payments`.
+- **The slip is built from the stored payment.** `GET /api/v1/payments/:id/receipt` returns the receipt
+  body for one of the caller's own payments and 404 for anyone else's id: platform and college name,
+  what was paid for, the amount and the amount in words (Indian grouping), the paid-on time in IST, the
+  payment id and the order id, the payer's name and email, the method, and the footer "This is a computer
+  generated receipt".
+- **The PDF is drawn client-side** with jsPDF from that body and saved as `receipt-<paymentId>.pdf`.
+  Nothing on the slip is recomputed from the client's numbers.
+- **Simulated until the gateway is wired.** With no Razorpay keys configured the method reads
+  "Simulated payment (test mode)" and the payment id is `SIM-PAY-<id>`. Once the keys are in, the same
+  rows carry the gateway's payment and order ids and nothing else changes.
+
+## 17. Waiting states: the boot screen, the loader, skeletons, spinners
+
+Nothing in the app shows a blank page while it waits, and nothing flickers when the wait is short.
+
+- **Boot screen.** `client/src/index.html` draws the brand mark (three steps rising to a graduation cap)
+  inline, with its own CSS, so the very first paint is the mark rather than white. Angular replaces it
+  when the app mounts. A small inline script applies the saved theme before paint.
+- **Page loader.** `app-brand-loader` (full screen, on the canvas colour, with the mark, the wordmark and
+  a progress bar) is shown while a route's code and its first data arrive. `LoadingService` decides when:
+  it never shows for a wait under 180ms, and once shown it stays at least 420ms.
+- **Skeletons.** `app-skeleton` with `kind` = `rows | table | cards | dashboard | lines` draws the shape
+  of the content, sized like the real thing, so the layout does not jump. Used on the student dashboard,
+  the student job board, My applications, the recruiter pipeline table and the notification panel.
+  `prefers-reduced-motion` turns the shimmer off.
+- **Button spinners.** `[appBusy]="busy()"` adds a spinner inside the button, disables it and sets
+  `aria-busy`. Used on sign in, register, save profile, resume upload, book a mentor slot, activate plan,
+  unlock shortlist and clear-all notifications.
+
+## 18. Reaching the profile page
+
+Desktop: the name chip beside the theme button opens the role's profile page. Phone: that chip is hidden,
+so the header block (avatar + "Hello, <name>") is the link, and the phone menu carries a Profile row above
+Assistant. The header block is 44px tall so it is a comfortable touch target.

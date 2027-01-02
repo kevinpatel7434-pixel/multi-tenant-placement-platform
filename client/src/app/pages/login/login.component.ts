@@ -6,12 +6,13 @@ import { AuthService } from '../../core/auth.service';
 import { ThemeService } from '../../core/theme.service';
 import { Tenant, homeFor } from '../../core/models';
 import { IconComponent } from '../../core/icon.component';
+import { BusyDirective } from '../../core/busy.directive';
 import { CodeStepComponent } from '../../core/code-step.component';
 import { RegisterComponent } from '../register/register.component';
 
 @Component({
     selector: 'app-login',
-    imports: [FormsModule, RouterLink, IconComponent, CodeStepComponent, RegisterComponent],
+    imports: [FormsModule, RouterLink, IconComponent, CodeStepComponent, RegisterComponent, BusyDirective],
     template: `
         <div class="login-wrap">
             <header class="land-top auth-landing-top">
@@ -86,7 +87,7 @@ import { RegisterComponent } from '../register/register.component';
                     <div class="notice bad" style="margin-bottom: 12px">{{ error() }}</div>
                 }
 
-                <button type="button" class="btn block" [disabled]="busy()" (click)="submit()"><app-icon name="signin"></app-icon>{{ busy() ? 'Signing in...' : 'Sign in' }}</button>
+                <button type="button" class="btn block" [appBusy]="busy()" (click)="submit()"><app-icon name="signin"></app-icon>{{ busy() ? 'Signing in...' : 'Sign in' }}</button>
 
                 <button type="button"
                     class="demo-toggle"

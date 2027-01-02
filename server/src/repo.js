@@ -7,7 +7,7 @@ export const COLLECTIONS = [
     'tenants', 'users', 'student_profiles', 'skills', 'student_skills', 'companies',
     'drives', 'applications', 'interview_rounds', 'audit_logs', 'subscription_plans', 'tenant_subscriptions',
     'assessment_attempts', 'assessment_settings', 'aptitude_attempts', 'coding_attempts', 'mentors', 'bookings', 'announcements', 'recruiter_links',
-    'credit_unlocks', 'credit_ledger', 'notifications',
+    'credit_unlocks', 'credit_ledger', 'notifications', 'payments',
 ];
 
 // Memory array -> collection name, and back.
@@ -29,6 +29,7 @@ const TABLES = {
     creditUnlocks: 'credit_unlocks',
     creditLedger: 'credit_ledger',
     notifications: 'notifications',
+    payments: 'payments',
     attempts: 'assessment_attempts',
     aptitudeAttempts: 'aptitude_attempts',
     codingAttempts: 'coding_attempts',

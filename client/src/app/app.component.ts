@@ -1,12 +1,15 @@
 import { Component, inject } from '@angular/core';
 import { AssetCacheService } from './core/asset-cache.service';
-import { NavigationStart, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { NavigationCancel, NavigationEnd, NavigationError, NavigationStart, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { BrandLoaderComponent } from './core/brand-loader.component';
+import { LoadingService } from './core/loading.service';
 
 @Component({
     selector: 'app-root',
-    imports: [RouterLink, RouterOutlet],
+    imports: [RouterLink, RouterOutlet, BrandLoaderComponent],
     template: `
         <div class="site-frame">
+            @if (loading.visible()) { <app-brand-loader [overlay]="true" /> }
             <router-outlet />
             <footer class="site-footer">
                 <div class="site-footer-main">
@@ -50,6 +53,7 @@ export class AppComponent {
     readonly currentYear = new Date().getFullYear();
     private readonly router = inject(Router);
     private readonly cache = inject(AssetCacheService);
+    readonly loading = inject(LoadingService);
 
     constructor() {
         // Opening the app is the moment the 24-hour rule is measured from: anything
@@ -59,8 +63,15 @@ export class AppComponent {
         // Which way the page should move: forward for a link, back for the browser's
         // back button. The CSS reads this off the document element.
         this.router.events.subscribe((event) => {
-            if (event instanceof NavigationStart && typeof document !== 'undefined') {
-                document.documentElement.dataset['nav'] = event.navigationTrigger === 'popstate' ? 'back' : 'forward';
+            if (event instanceof NavigationStart) {
+                // The next page's code has to arrive before anything can be drawn, so the
+                // wait starts here and ends when the route is in.
+                this.loading.start();
+                if (typeof document !== 'undefined') {
+                    document.documentElement.dataset['nav'] = event.navigationTrigger === 'popstate' ? 'back' : 'forward';
+                }
+            } else if (event instanceof NavigationEnd || event instanceof NavigationCancel || event instanceof NavigationError) {
+                this.loading.stop();
             }
         });
         if (typeof document === 'undefined') return;

@@ -5,13 +5,14 @@ import { ApiService, CollegeAnnouncement, errorText } from '../../core/api.servi
 import { AuthService } from '../../core/auth.service';
 import { Analytics, Application, AuditLog, Tenant } from '../../core/models';
 import { IconComponent } from '../../core/icon.component';
+import { MotivationComponent } from '../../core/motivation.component';
 import { AvatarComponent } from '../../core/avatar.component';
 import { BarChartComponent, BarPoint, DonutComponent } from '../../core/charts';
 import { morphAction } from '../../core/micro';
 
 @Component({
     selector: 'app-tpo-dashboard',
-    imports: [FormsModule, IconComponent, BarChartComponent, DonutComponent, RouterLink, AvatarComponent],
+    imports: [FormsModule, IconComponent, BarChartComponent, DonutComponent, RouterLink, AvatarComponent, MotivationComponent],
     template: `
         <div class="dept-band">
             <div class="dept-main">
@@ -48,6 +49,8 @@ import { morphAction } from '../../core/micro';
                 </div>
             </div>
         </div>
+
+        <app-motivation />
 
         @if (error()) { <div class="notice bad" style="margin-bottom: 12px">{{ error() }}</div> }
         @if (exported()) { <div class="notice ok" style="margin-bottom: 12px">{{ exported() }}</div> }

@@ -3,11 +3,12 @@ import { RouterLink } from '@angular/router';
 import { ApiService, RecruiterLink, errorText } from '../../core/api.service';
 import { RecruiterOverview } from '../../core/models';
 import { IconComponent } from '../../core/icon.component';
+import { MotivationComponent } from '../../core/motivation.component';
 import { BarChartComponent, BarPoint, DonutComponent } from '../../core/charts';
 
 @Component({
     selector: 'app-recruiter-dashboard',
-    imports: [RouterLink, IconComponent, BarChartComponent, DonutComponent],
+    imports: [RouterLink, IconComponent, BarChartComponent, DonutComponent, MotivationComponent],
     template: `
         <div class="page-head">
             <div>
@@ -16,6 +17,8 @@ import { BarChartComponent, BarPoint, DonutComponent } from '../../core/charts';
             </div>
             <div class="page-actions"><a class="btn" routerLink="/recruiter/drives"><app-icon name="add"></app-icon>Post a drive</a></div>
         </div>
+
+        <app-motivation />
 
         @if (error()) { <div class="notice bad" style="margin-bottom: 14px">{{ error() }}</div> }
 

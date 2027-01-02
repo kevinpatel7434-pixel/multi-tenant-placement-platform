@@ -412,6 +412,76 @@ async function startEmailVerification(user, { tenantId = null } = {}) {
   return { required: false, delivery: 'console', devCode: null, expiresInMinutes: sent.expiresInMinutes };
 }
 
+/**
+ * One row per successful payment. Every receipt is printed from this row, so the amount on a
+ * slip is the amount the store recorded when the money moved, never a number the page worked
+ * out for itself. Razorpay replaces the simulated payment id and order id when its keys are in.
+ */
+function recordPayment({ userId, tenantId = null, kind, title, detail = '', amount, refId = '', providerPaymentId = '', orderId = '', method = 'simulated' }) {
+  const payer = findUser(userId);
+  const payment = {
+    id: nextId('pay'),
+    userId: userId || null,
+    tenantId: tenantId || null,
+    kind,
+    title: String(title || '').slice(0, 160),
+    detail: String(detail || '').slice(0, 200),
+    amount: Math.max(0, Math.round(Number(amount) || 0)),
+    currency: 'INR',
+    status: 'paid',
+    method,
+    providerPaymentId: providerPaymentId || '',
+    orderId: orderId || nextId('order'),
+    refId: refId || '',
+    payerName: payer?.name || '',
+    payerEmail: payer?.email || '',
+    createdAt: new Date().toISOString(),
+  };
+  db.payments.push(payment);
+  audit({ tenantId: payment.tenantId, actorUserId: userId || null, action: 'payment.captured', entityType: 'payment', entityId: payment.id, metadata: { kind, amount: payment.amount, simulated: method === 'simulated' } });
+  return payment;
+}
+
+/** Rupees in words, Indian grouping: the line every receipt carries under the figure. */
+function amountInWords(value) {
+  const n = Math.round(Number(value) || 0);
+  if (!n) return 'Zero rupees only';
+  const ones = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+  const tens = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+  const two = (x) => (x < 20 ? ones[x] : `${tens[Math.floor(x / 10)]}${x % 10 ? '-' + ones[x % 10] : ''}`);
+  const parts = [];
+  const crore = Math.floor(n / 10000000);
+  const lakh = Math.floor((n % 10000000) / 100000);
+  const thousand = Math.floor((n % 100000) / 1000);
+  const hundred = Math.floor((n % 1000) / 100);
+  const rest = n % 100;
+  if (crore) parts.push(`${two(crore)} crore`);
+  if (lakh) parts.push(`${two(lakh)} lakh`);
+  if (thousand) parts.push(`${two(thousand)} thousand`);
+  if (hundred) parts.push(`${ones[hundred]} hundred`);
+  if (rest) parts.push(two(rest));
+  const words = parts.join(' ');
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)} rupees only`;
+}
+
+/** The receipt the PDF is printed from: the payment row plus the names around it. */
+function receiptOf(payment) {
+  const tenant = payment.tenantId ? db.tenants.find((t) => t.id === payment.tenantId) : null;
+  const paidAt = new Date(payment.createdAt);
+  return {
+    payment: { ...payment },
+    platform: 'Campus Placement',
+    college: tenant ? { name: tenant.name, logoUrl: tenant.logoUrl || '' } : null,
+    payer: { name: payment.payerName || 'Account holder', email: payment.payerEmail || '' },
+    amountInWords: amountInWords(payment.amount),
+    paidAtLabel: paidAt.toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true,
+    }) + ' IST',
+    methodLabel: payment.method === 'razorpay' ? 'Razorpay' : 'Simulated payment (test mode)',
+    footer: 'This is a computer generated receipt.',
+  };
+}
+
 function notifyUser(userId, { title, body = '', kind = 'info', link = '', tenantId = null }) {
   if (!userId) return;
   db.notifications.push({
@@ -1224,7 +1294,12 @@ api.post('/tenants/:id/subscription', authenticate, requireRole('super_admin'), 
   }
   if (tenant.status === 'suspended') tenant.status = 'active';
   audit({ tenantId: tenant.id, actorUserId: req.user.id, action: 'subscription.activated', entityType: 'tenant_subscription', entityId: sub.id, metadata: { plan: plan.name, amount: plan.priceYearly } });
-  res.json({ subscription: planOf(tenant.id) });
+  const planPayment = recordPayment({
+    userId: req.user.id, tenantId: tenant.id, kind: 'college_plan',
+    title: `Plan: ${plan.name}`, detail: `Annual subscription for ${tenant.name}`,
+    amount: plan.priceYearly, refId: sub.id,
+  });
+  res.json({ subscription: planOf(tenant.id), payment: paymentCard(planPayment) });
 });
 
 // ---------------------------------------------------------------- platform admin
@@ -1465,7 +1540,12 @@ api.post('/tenant/subscription', authenticate, requireRole('tpo'), (req, res) =>
     db.subscriptions.push(sub);
   }
   audit({ tenantId: req.tenantId, actorUserId: req.user.id, action: 'subscription.activated', entityType: 'tenant_subscription', entityId: sub.id, metadata: { plan: plan.name, amount: plan.priceYearly, by: 'college admin' } });
-  res.json({ subscription: planOf(req.tenantId), usage: tenantUsage(req.tenantId) });
+  const planPayment = recordPayment({
+    userId: req.user.id, tenantId: req.tenantId, kind: 'college_plan',
+    title: `Plan: ${plan.name}`, detail: `Annual subscription for ${req.tenant.name}`,
+    amount: plan.priceYearly, refId: sub.id,
+  });
+  res.json({ subscription: planOf(req.tenantId), usage: tenantUsage(req.tenantId), payment: paymentCard(planPayment) });
 });
 
 api.patch('/tenants/settings', authenticate, requireRole('tpo'), (req, res) => {
@@ -2833,12 +2913,19 @@ api.post('/mentors/bookings', authenticate, requireRole('student'), (req, res) =
   mailUser(result.booking.studentUserId, 'Mentor session booked', [
     sessionLine, '', `Your mentor is ${mentor.name || 'your mentor'}. Join from My mentors: ${appLink()}/student/mentors`,
   ].join('\n'), 'mentor.booking.student', req.tenant?.id ?? null);
+  const bookingPayment = recordPayment({
+    userId: result.booking.studentUserId, kind: 'mentor_session',
+    title: `Mentor session with ${mentor.name || 'your mentor'}`,
+    detail: `${result.booking.minutes} minutes on ${when}`,
+    amount: result.booking.amount, refId: result.booking.id,
+    providerPaymentId: result.booking.paymentRef || '', method: result.booking.paymentRef?.startsWith('SIM-') ? 'simulated' : 'razorpay',
+  });
   notifyUser(result.booking.studentUserId, { title: 'Mentor session booked', body: sessionLine, kind: 'mentor', link: '/student/mentors' });
   notifyUser(mentor.userId, { title: 'New mentor session booked', body: `${req.user.name || 'A student'} booked a session. ${sessionLine}`, kind: 'mentor', link: '/mentor' });
   mailUser(mentor.userId, 'New mentor session booked', [
     sessionLine, '', `${req.user.name || 'A student'} booked your slot. Join from your sessions page: ${appLink()}/mentor`,
   ].join('\n'), 'mentor.booking.mentor', req.tenant?.id ?? null);
-  res.status(201).json({ booking: bookingCard(result.booking), simulated: true });
+  res.status(201).json({ booking: bookingCard(result.booking), payment: paymentCard(bookingPayment), simulated: true });
 });
 
 api.get('/mentors/bookings', authenticate, (req, res) => {
@@ -2953,6 +3040,47 @@ api.post('/notifications/read', authenticate, (req, res) => {
   res.json({ ok: true, changed, unread: db.notifications.filter((n) => n.userId === req.user.id && !n.readAt).length });
 });
 
+// Clearing is not the same as reading: "mark read" keeps the row, these two remove it for
+// good, and both come back with the fresh unread count so the badge never needs a reload.
+api.delete('/notifications/:id', authenticate, (req, res) => {
+  const at = db.notifications.findIndex((n) => n.id === req.params.id && n.userId === req.user.id);
+  if (at < 0) return res.status(404).json({ error: 'That notification is already gone.' });
+  db.notifications.splice(at, 1);
+  res.json({ ok: true, removed: 1, unread: db.notifications.filter((n) => n.userId === req.user.id && !n.readAt).length });
+});
+
+api.delete('/notifications', authenticate, (req, res) => {
+  let cleared = 0;
+  for (let i = db.notifications.length - 1; i >= 0; i -= 1) {
+    if (db.notifications[i].userId !== req.user.id) continue;
+    db.notifications.splice(i, 1);
+    cleared += 1;
+  }
+  res.json({ ok: true, cleared, unread: 0 });
+});
+
+// ---------------------------------------------------------------- payments and receipts
+// A receipt is printed from one payment row. The list and the single read are both scoped to
+// the caller, so one person's payment id can never open another person's slip.
+const paymentCard = (p) => ({
+  id: p.id, kind: p.kind, title: p.title, detail: p.detail, amount: p.amount, currency: p.currency,
+  status: p.status, method: p.method, paidAt: p.createdAt,
+  providerPaymentId: p.providerPaymentId, orderId: p.orderId, refId: p.refId,
+});
+
+api.get('/payments', authenticate, (req, res) => {
+  const mine = db.payments
+    .filter((p) => p.userId === req.user.id && p.status === 'paid')
+    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  res.json({ payments: mine.map(paymentCard), total: mine.reduce((sum, p) => sum + Number(p.amount || 0), 0) });
+});
+
+api.get('/payments/:id/receipt', authenticate, (req, res) => {
+  const payment = db.payments.find((p) => p.id === req.params.id);
+  if (!payment || payment.userId !== req.user.id) return res.status(404).json({ error: 'That receipt is not on this account.' });
+  res.json({ receipt: receiptOf(payment) });
+});
+
 // ---------------------------------------------------------------- analytics
 // ---------------------------------------------------------------- recruiter credits
 // A recruiter's own company record. The name and website are theirs to correct; the
@@ -3040,7 +3168,13 @@ api.post('/recruiter/credits/topup', authenticate, requireRole('recruiter'), (re
   if (!pack) return res.status(422).json({ error: 'Pick a top-up pack' });
   const spend = moveCredits({ companyId: req.user.companyId, userId: req.user.id, delta: pack.credits, kind: 'topup', note: `Top-up: ${pack.label} (₹${pack.price.toLocaleString('en-IN')}, simulated)` });
   if (!spend.ok) return res.status(409).json({ error: 'This account has no company attached' });
-  res.json({ balance: spend.balance, entry: spend.entry, simulated: true, message: `${pack.credits} credits added. Simulated: no money moved.` });
+  const topupPayment = recordPayment({
+    userId: req.user.id, kind: 'recruiter_credits',
+    title: `Credit top-up: ${pack.label}`,
+    detail: `${pack.credits} hiring credits added to the balance`,
+    amount: pack.price, refId: spend.entry?.id || '',
+  });
+  res.json({ balance: spend.balance, entry: spend.entry, payment: paymentCard(topupPayment), simulated: true, message: `${pack.credits} credits added. Simulated: no money moved.` });
 });
 
 api.get('/analytics/overview', authenticate, requireRole('tpo'), (req, res) => {
@@ -3090,6 +3224,107 @@ api.get('/recruiter/overview', authenticate, requireRole('recruiter'), (req, res
     },
     byStage: STAGES.concat('rejected').map((stage) => ({ stage, label: STAGE_LABELS[stage], count: apps.filter((a) => a.currentStage === stage).length })),
     drives: myDrives.map((d) => ({ ...d, college: findTenant(d.tenantId)?.name, company: findCompany(d.companyId)?.name, applicants: db.applications.filter((a) => a.driveId === d.id).length })),
+  });
+});
+
+// ---------------------------------------------------------------- motivation
+// One card per role: what this person has already done here, and the next step that is
+// actually reachable. Every number is read from the store; a milestone the store cannot
+// measure is left out rather than faked.
+api.get('/motivation', authenticate, (req, res) => {
+  const user = req.user;
+  const milestones = [];
+  const add = (id, label, done, detail) => milestones.push({ id, label, done: !!done, detail: detail || '' });
+  let headline = '';
+  let line = '';
+
+  if (user.role === 'student') {
+    const student = db.students.find((s) => s.userId === user.id);
+    if (!student) return res.status(404).json({ error: 'Student record not found' });
+    const skills = db.studentSkills.filter((s) => s.studentId === student.id);
+    const ready = readiness(student, skills);
+    const verified = skills.filter((s) => s.badgeStatus === 'verified').length;
+    const apps = db.applications.filter((a) => a.studentId === student.id && !a.withdrawn);
+    const offers = apps.filter((a) => ['offer_extended', 'offer_accepted'].includes(a.currentStage));
+    const aptitude = student.generalAptitude?.score ?? null;
+    add('profile', 'Profile complete', ready.profileCompleteness >= 100, `${ready.profileCompleteness}% filled in`);
+    add('resume', 'Resume ready', !!student.resumeUrl, student.resumeUrl ? 'On your profile' : 'Upload or build one');
+    add('skills', 'First verified skill', verified > 0, `${verified} verified`);
+    add('aptitude', 'Aptitude cleared', aptitude !== null && aptitude >= 60, aptitude === null ? 'Not taken yet' : `${aptitude}/100`);
+    add('apply', 'First application', apps.length > 0, `${apps.length} sent`);
+    add('offer', 'First offer', offers.length > 0, offers.length ? `${offers.length} in hand` : 'Still to come');
+    headline = offers.length ? 'You already hold an offer' : apps.length ? 'You are in the race' : 'Three steps to your first application';
+    line = offers.length
+      ? 'Keep the streak going: a second offer is what most students never get.'
+      : apps.length ? 'Every drive you enter is practice for the interview you actually want.'
+        : 'Finish the profile, take the aptitude test, then apply to one drive this week.';
+  } else if (user.role === 'recruiter') {
+    const drives = db.drives.filter((d) => d.companyId === user.companyId);
+    const driveIds = new Set(drives.map((d) => d.id));
+    const apps = db.applications.filter((a) => driveIds.has(a.driveId));
+    const hires = apps.filter((a) => a.currentStage === 'offer_accepted');
+    const unlocks = db.creditUnlocks.filter((u) => u.companyId === user.companyId);
+    add('drive', 'First role posted', drives.length > 0, `${drives.length} posted`);
+    add('candidate', 'First candidate', apps.length > 0, `${apps.length} received`);
+    add('shortlist', 'First shortlist unlocked', unlocks.length > 0, `${unlocks.length} unlocked`);
+    add('volume', 'Ten candidates', apps.length >= 10, `${apps.length} so far`);
+    add('hire', 'First hire', hires.length > 0, hires.length ? `${hires.length} hired` : 'Still to come');
+    headline = hires.length ? 'You have hired from campus' : apps.length ? 'Your pipeline is filling' : 'Post a role and watch the applications arrive';
+    line = hires.length ? 'One more hire this cycle puts you ahead of most teams on this platform.'
+      : apps.length ? 'Shortlist early: the best candidates accept the first good offer.'
+        : 'A role posted today starts collecting candidates from every partner college.';
+  } else if (user.role === 'tpo') {
+    const students = db.students.filter((s) => s.tenantId === user.tenantId);
+    const drives = db.drives.filter((d) => d.tenantId === user.tenantId);
+    const driveIds = new Set(drives.map((d) => d.id));
+    const apps = db.applications.filter((a) => driveIds.has(a.driveId));
+    const placed = apps.filter((a) => a.currentStage === 'offer_accepted');
+    const pendingMarks = students.filter((s) => s.cgpaStatus === 'pending').length;
+    const verifiedBadges = db.studentSkills.filter((s) => s.tenantId === user.tenantId && s.badgeStatus === 'verified').length;
+    add('placed', 'First student placed', placed.length > 0, `${placed.length} placed`);
+    add('ten', 'Ten students placed', placed.length >= 10, `${placed.length} so far`);
+    add('drives', 'Five drives open', drives.filter((d) => d.status === 'open').length >= 5, `${drives.filter((d) => d.status === 'open').length} open`);
+    add('marks', 'Marksheets reviewed', pendingMarks === 0, pendingMarks === 0 ? 'Queue clear' : `${pendingMarks} waiting`);
+    add('badges', '25 verified badges', verifiedBadges >= 25, `${verifiedBadges} verified`);
+    headline = placed.length ? `${placed.length} student${placed.length === 1 ? '' : 's'} placed this cycle` : 'Your first placement is close';
+    line = placed.length ? 'Each placement is a number the next recruiter reads before choosing your campus.'
+      : 'Open a drive and clear the marksheet queue: those two move the first student through.';
+  } else if (user.role === 'mentor') {
+    const profile = findMentorByUser(user.id);
+    if (!profile) return res.status(404).json({ error: 'Mentor profile not found' });
+    const bookings = db.bookings.filter((b) => b.mentorId === profile.id);
+    const done = bookings.filter((b) => b.status === 'RELEASED');
+    add('approved', 'Listed on the platform', profile.status === 'active', profile.status === 'active' ? 'Live' : 'Waiting for approval');
+    add('first', 'First session', done.length > 0, `${done.length} completed`);
+    add('five', 'Five sessions', done.length >= 5, `${done.length} so far`);
+    add('rating', 'Rated 4.5 or better', (profile.rating || 0) >= 4.5, profile.rating ? `${profile.rating}/5` : 'No ratings yet');
+    add('ten', 'Ten sessions', done.length >= 10, `${done.length} so far`);
+    headline = done.length ? `${done.length} session${done.length === 1 ? '' : 's'} completed` : 'Your first session is waiting';
+    line = done.length ? 'Students book the mentor whose last session went well: keep the notes short and useful.'
+      : 'Open two slots this week and the first student through the door starts your rating.';
+  } else {
+    const colleges = db.tenants.length;
+    const students = db.students.length;
+    const drives = db.drives.length;
+    const apps = db.applications.length;
+    add('college', 'First college onboarded', colleges >= 1, `${colleges} on the platform`);
+    add('students', '100 students enrolled', students >= 100, `${students} enrolled`);
+    add('drives', '10 drives posted', drives >= 10, `${drives} posted`);
+    add('apps', '100 applications', apps >= 100, `${apps} received`);
+    add('five', 'Five colleges live', colleges >= 5, `${colleges} live`);
+    headline = `${colleges} colleges, ${students} students, ${apps} applications`;
+    line = 'Every number here is a campus that started with one placement officer opening this page.';
+  }
+
+  const done = milestones.filter((m) => m.done).length;
+  const next = milestones.find((m) => !m.done) || null;
+  res.json({
+    role: user.role,
+    headline,
+    line,
+    progress: { done, total: milestones.length, pct: milestones.length ? Math.round((done / milestones.length) * 100) : 0 },
+    next,
+    milestones,
   });
 });
 

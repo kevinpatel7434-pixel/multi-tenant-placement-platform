@@ -8,8 +8,72 @@
   <meta name="description" content="Campus placement platform: skill tests, drives and the hiring pipeline for four colleges.">
   <meta name="theme-color" content="#10306b">
   <link rel="icon" type="image/x-icon" href="favicon.ico">
+  <script>
+    /* The theme is read before the first paint, so a dark-mode reload never flashes white. */
+    try {
+      var saved = localStorage.getItem('cpp.theme.v1');
+      if (saved === 'dark' || saved === 'light') document.documentElement.setAttribute('data-theme', saved);
+    } catch (e) { /* first visit, nothing saved */ }
+  </script>
+  <style>
+    /* The boot screen: it is on the page from the first paint, before any script runs, and
+       Angular replaces it the moment the app mounts. Same mark, same colours as the app. */
+    html { background: #f5f6f8; }
+    html[data-theme="dark"] { background: #0b1220; }
+    body { margin: 0; }
+    .boot {
+      position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
+      justify-content: center; gap: 12px; background: #f5f6f8; color: #10306b;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    }
+    html[data-theme="dark"] .boot { background: #0b1220; color: #5b86f0; }
+    .boot svg { width: 60px; height: 60px; }
+    .boot-tile { fill: #e9eefb; stroke: rgba(16, 48, 107, .18); }
+    html[data-theme="dark"] .boot-tile { fill: #172542; stroke: rgba(91, 134, 240, .25); }
+    .boot-step-1 { animation: bootFill 1.5s ease-in-out infinite; }
+    .boot-step-2 { animation: bootFill 1.5s ease-in-out .18s infinite; }
+    .boot-step-3 { animation: bootFill 1.5s ease-in-out .36s infinite; }
+    .boot-cap { animation: bootBob 1.5s ease-in-out infinite; transform-box: fill-box; transform-origin: center bottom; }
+    .boot-text { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
+    .boot-text strong { font-size: 14.5px; color: #101828; }
+    html[data-theme="dark"] .boot-text strong { color: #e9eef8; }
+    .boot-text span { font-size: 12.5px; color: #667085; }
+    html[data-theme="dark"] .boot-text span { color: #93a1b8; }
+    .boot-bar { width: 132px; height: 3px; border-radius: 999px; background: rgba(16, 48, 107, .16); overflow: hidden; }
+    html[data-theme="dark"] .boot-bar { background: rgba(91, 134, 240, .22); }
+    .boot-bar i { display: block; width: 42%; height: 100%; border-radius: 999px; background: currentColor; animation: bootSlide 1.15s ease-in-out infinite; }
+    @keyframes bootSlide { 0% { transform: translateX(-110%); } 100% { transform: translateX(340%); } }
+    @keyframes bootFill { 0%, 100% { opacity: .38; } 45% { opacity: 1; } }
+    @keyframes bootBob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.6px); } }
+    @media (prefers-reduced-motion: reduce) {
+      .boot-bar i, .boot-step-1, .boot-step-2, .boot-step-3, .boot-cap { animation: none; }
+      .boot-bar i { width: 100%; opacity: .55; }
+    }
+  </style>
 </head>
 <body>
-  <app-root></app-root>
+  <app-root>
+    <div class="boot" role="status" aria-live="polite">
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <linearGradient id="boot-grad" x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0" stop-color="currentColor" stop-opacity=".55"></stop>
+            <stop offset="1" stop-color="currentColor"></stop>
+          </linearGradient>
+        </defs>
+        <rect class="boot-tile" x="1" y="1" width="62" height="62" rx="14"></rect>
+        <rect class="boot-step-1" x="13" y="42" width="11" height="9" rx="2.5" fill="url(#boot-grad)"></rect>
+        <rect class="boot-step-2" x="26.5" y="34" width="11" height="17" rx="2.5" fill="url(#boot-grad)"></rect>
+        <rect class="boot-step-3" x="40" y="26" width="11" height="25" rx="2.5" fill="url(#boot-grad)"></rect>
+        <g class="boot-cap">
+          <path d="M32 10.5 50 18l-18 7.5L14 18z" fill="currentColor"></path>
+          <path d="M22 21.5v6.2c0 2.6 4.5 4.3 10 4.3s10-1.7 10-4.3v-6.2" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"></path>
+          <path d="M50 18v8.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path>
+        </g>
+      </svg>
+      <div class="boot-text"><strong>Campus Placement</strong><span>Getting your page ready</span></div>
+      <div class="boot-bar"><i></i></div>
+    </div>
+  </app-root>
 </body>
 </html>

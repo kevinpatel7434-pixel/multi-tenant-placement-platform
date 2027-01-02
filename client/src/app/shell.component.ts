@@ -10,6 +10,8 @@ import { DuoIconName, IconComponent } from './core/icon.component';
 import { CandidateRecordComponent } from './core/candidate-record.component';
 import { AvatarComponent } from './core/avatar.component';
 import { CachedImageDirective } from './core/cached-image.directive';
+import { SkeletonComponent } from './core/skeleton.component';
+import { BusyDirective } from './core/busy.directive';
 import { runEntryMotion } from './core/motion';
 import { flipIcon, pop } from './core/micro';
 
@@ -31,20 +33,21 @@ const QUICK_FALLBACK_TINT = '#3b53c9';
 
 @Component({
     selector: 'app-shell',
-    imports: [RouterOutlet, RouterLink, RouterLinkActive, IconComponent, CandidateRecordComponent, FormsModule, AvatarComponent, CachedImageDirective],
+    imports: [RouterOutlet, RouterLink, RouterLinkActive, IconComponent, CandidateRecordComponent, FormsModule, AvatarComponent, CachedImageDirective, SkeletonComponent, BusyDirective],
     template: `
         <div class="app-shell" [style.--college]="accent()">
             @if (bellOpen()) {
                 <button type="button" class="panel-scrim" aria-label="Close notifications" (click)="bellOpen.set(false)"></button>
             }
             <header class="topbar">
-                <div class="mob-head">
+                <a class="mob-head" [routerLink]="profilePath()" title="Your profile" aria-label="Open your profile">
                     <app-avatar class="mob-avatar" [name]="auth.user()?.name || ''" [photo]="auth.user()?.photoUrl" [size]="40" />
                     <span class="mob-hello">
                         <span class="mob-greet">{{ greeting() }}</span>
                         <strong>Hello, {{ firstName() }}</strong>
                     </span>
-                </div>
+                    <app-icon class="mob-head-go" name="arrowright" aria-hidden="true"></app-icon>
+                </a>
                 <div class="brand">
                     @if (auth.logoUrl(); as logo) {
                         <img class="brand-mark-img" [appCachedImage]="logo" [alt]="auth.tenantName() + ' logo'" />
@@ -95,22 +98,48 @@ const QUICK_FALLBACK_TINT = '#3b53c9';
                             <div class="bell-panel" role="dialog" aria-label="Notifications" (click)="$event.stopPropagation()">
                                 <div class="bell-head">
                                     <strong>Notifications</strong>
-                                    @if (bell().unread) {
-                                        <button type="button" class="btn ghost sm" (click)="markAllRead()">Mark all read</button>
-                                    }
+                                    <span class="bell-actions">
+                                        @if (bell().unread) {
+                                            <button type="button" class="btn ghost sm" (click)="markAllRead()">Mark all read</button>
+                                        }
+                                        @if (bell().items.length && !clearAsk()) {
+                                            <button type="button" class="btn ghost sm bell-clear-all" (click)="askClearAll()">Clear all</button>
+                                        }
+                                    </span>
                                 </div>
-                                @if (!bell().items.length) {
-                                    <div class="bell-empty">Abhi koi notification nahi hai.</div>
-                                }
-                                @for (n of bell().items; track n.id) {
-                                    <button type="button" class="bell-item" [class.unread]="!n.readAt" (click)="openNotification(n)">
-                                        <span class="bell-dot" aria-hidden="true"></span>
-                                        <span class="bell-text">
-                                            <strong>{{ n.title }}</strong>
-                                            @if (n.body) { <span class="bell-body">{{ n.body }}</span> }
-                                            <span class="bell-when">{{ when(n.createdAt) }}</span>
-                                        </span>
-                                    </button>
+                                @if (clearAsk()) {
+                                    <div class="bell-confirm" role="alertdialog" aria-label="Clear all notifications">
+                                        <strong>Clear all {{ bell().items.length }} notification{{ bell().items.length === 1 ? '' : 's' }}?</strong>
+                                        <p>Every notification goes for good. Marking them read is a different thing, and keeps them here.</p>
+                                        <div class="bell-confirm-actions">
+                                            <button type="button" class="btn ghost sm" (click)="clearAsk.set(false)">Cancel</button>
+                                            <button type="button" class="btn sm bell-danger" [appBusy]="clearing()" (click)="clearAll()">Clear all</button>
+                                        </div>
+                                    </div>
+                                } @else if (bellLoading() && !bell().items.length) {
+                                    <app-skeleton kind="rows" [rows]="3" />
+                                } @else if (!bell().items.length) {
+                                    <div class="bell-empty">
+                                        <strong>No notifications</strong>
+                                        <span>You are all caught up. Anything new shows up here.</span>
+                                    </div>
+                                } @else {
+                                    @for (n of bell().items; track n.id) {
+                                        <div class="bell-item" [class.unread]="!n.readAt">
+                                            <button type="button" class="bell-open" (click)="openNotification(n)">
+                                                <span class="bell-dot" aria-hidden="true"></span>
+                                                <span class="bell-text">
+                                                    <strong>{{ n.title }}</strong>
+                                                    @if (n.body) { <span class="bell-body">{{ n.body }}</span> }
+                                                    <span class="bell-when">{{ when(n.createdAt) }}</span>
+                                                </span>
+                                            </button>
+                                            <button type="button" class="bell-clear" (click)="clearOne(n, $event)"
+                                                [attr.aria-label]="'Clear notification: ' + n.title" title="Clear this notification">
+                                                <app-icon name="close"></app-icon>
+                                            </button>
+                                        </div>
+                                    }
                                 }
                             </div>
                         }
@@ -169,6 +198,10 @@ const QUICK_FALLBACK_TINT = '#3b53c9';
                         </div>
                     }
                     <div class="nav-group nav-group--foot">
+                        <a class="nav-link" [routerLink]="profilePath()" (click)="closeMobileNav()">
+                            <app-icon name="profile"></app-icon>
+                            <span class="nav-label">Profile</span>
+                        </a>
                         <button type="button" class="nav-link" (click)="toggleChat()">
                             <app-icon name="search"></app-icon>
                             <span class="nav-label">Assistant</span>
@@ -360,18 +393,56 @@ export class ShellComponent implements OnInit {
 
     // The bell: one list per user, kept small and read from the API whenever the page changes.
     readonly bell = signal<{ items: AppNotification[]; unread: number }>({ items: [], unread: 0 });
+    readonly bellLoading = signal(false);
+    readonly clearing = signal(false);
     readonly bellOpen = signal(false);
 
     toggleBell(event: Event): void {
         event.stopPropagation();
         this.bellOpen.update((open) => !open);
+        this.clearAsk.set(false);
         if (this.bellOpen()) this.loadBell();
     }
 
     loadBell(): void {
+        // Only a panel with nothing in it shows the skeleton, so a refresh of a list that is
+        // already there never blanks it.
+        this.bellLoading.set(true);
         this.api.notifications().subscribe({
-            next: (res) => this.bell.set({ items: res.notifications, unread: res.unread }),
-            error: () => undefined,
+            next: (res) => { this.bell.set({ items: res.notifications, unread: res.unread }); this.bellLoading.set(false); },
+            error: () => this.bellLoading.set(false),
+        });
+    }
+
+    // Clearing removes the row for good; marking read never does. The confirm step lives in the
+    // panel itself rather than a browser dialog, so it looks like the rest of the app.
+    readonly clearAsk = signal(false);
+
+    askClearAll(): void {
+        this.clearAsk.set(true);
+    }
+
+    clearOne(n: AppNotification, event: Event): void {
+        event.stopPropagation();
+        this.api.clearNotification(n.id).subscribe({
+            next: (res) => this.bell.update((b) => ({ items: b.items.filter((x) => x.id !== n.id), unread: res.unread })),
+            error: () => this.loadBell(),
+        });
+    }
+
+    clearAll(): void {
+        this.clearing.set(true);
+        this.api.clearAllNotifications().subscribe({
+            next: (res) => {
+                this.bell.set({ items: [], unread: res.unread });
+                this.clearAsk.set(false);
+                this.clearing.set(false);
+            },
+            error: () => {
+                this.clearAsk.set(false);
+                this.clearing.set(false);
+                this.loadBell();
+            },
         });
     }
 

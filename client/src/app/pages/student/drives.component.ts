@@ -4,12 +4,13 @@ import { ActivatedRoute } from '@angular/router';
 import { ApiService, errorText } from '../../core/api.service';
 import { Drive } from '../../core/models';
 import { IconComponent } from '../../core/icon.component';
+import { SkeletonComponent } from '../../core/skeleton.component';
 import { MORPH_MS, morphAction } from '../../core/micro';
 import { TiltDirective } from '../../core/tilt';
 
 @Component({
     selector: 'app-student-drives',
-    imports: [IconComponent, TiltDirective, FormsModule],
+    imports: [IconComponent, TiltDirective, FormsModule, SkeletonComponent],
     template: `
         <div class="page-head">
             <div>
@@ -91,7 +92,11 @@ import { TiltDirective } from '../../core/tilt';
                     </div>
                 </div>
             } @empty {
-                <div class="card"><div class="empty">No drives posted for your college yet.</div></div>
+                @if (loading()) {
+                    <div class="card"><app-skeleton kind="rows" [rows]="5" /></div>
+                } @else {
+                    <div class="card"><div class="empty">No drives posted for your college yet.</div></div>
+                }
             }
         </div>
 
@@ -228,6 +233,7 @@ export class StudentDrivesComponent implements OnInit {
 
     private readonly route = inject(ActivatedRoute);
     private wanted = '';
+    readonly loading = signal(true);
 
     ngOnInit(): void {
         // The dashboard's View link carries ?drive=<id>, so the board opens on that drive.
@@ -245,9 +251,10 @@ export class StudentDrivesComponent implements OnInit {
     }
 
     load(): void {
+        this.loading.set(true);
         this.api.drives().subscribe({
-            next: (res) => { this.drives.set(res.drives); this.openWanted(); },
-            error: (err) => this.error.set(errorText(err)),
+            next: (res) => { this.drives.set(res.drives); this.loading.set(false); this.openWanted(); },
+            error: (err) => { this.loading.set(false); this.error.set(errorText(err)); },
         });
     }
 

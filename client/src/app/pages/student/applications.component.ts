@@ -3,10 +3,11 @@ import { RouterLink } from '@angular/router';
 import { ApiService, errorText } from '../../core/api.service';
 import { Application } from '../../core/models';
 import { IconComponent } from '../../core/icon.component';
+import { SkeletonComponent } from '../../core/skeleton.component';
 
 @Component({
     selector: 'app-student-applications',
-    imports: [RouterLink, IconComponent],
+    imports: [RouterLink, IconComponent, SkeletonComponent],
     template: `
         <div class="page-head">
             <div>
@@ -98,7 +99,11 @@ import { IconComponent } from '../../core/icon.component';
                     </div>
                 </div>
             } @empty {
-                <div class="card"><div class="empty">No applications yet.</div></div>
+                @if (loading()) {
+                    <div class="card"><app-skeleton kind="rows" [rows]="4" /></div>
+                } @else {
+                    <div class="card"><div class="empty">No applications yet.</div></div>
+                }
             }
         </div>
     `,
@@ -163,13 +168,18 @@ export class StudentApplicationsComponent implements OnInit {
 
     private readonly api = inject(ApiService);
     readonly apps = signal<Application[]>([]);
+    readonly loading = signal(true);
     readonly error = signal('');
     readonly message = signal('');
 
     ngOnInit(): void { this.load(); }
 
     load(): void {
-        this.api.myApplications().subscribe({ next: (res) => this.apps.set(res.applications), error: (err) => this.error.set(errorText(err)) });
+        this.loading.set(true);
+        this.api.myApplications().subscribe({
+            next: (res) => { this.apps.set(res.applications); this.loading.set(false); },
+            error: (err) => { this.loading.set(false); this.error.set(errorText(err)); },
+        });
     }
 
     respond(app: Application, accept: boolean): void {

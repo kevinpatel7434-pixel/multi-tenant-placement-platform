@@ -1,6 +1,34 @@
 import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http';
 
 /** One row in the bell menu. */
+/** One paid row, as the payments list and the receipt both see it. */
+export interface Payment {
+    id: string;
+    kind: string;
+    title: string;
+    detail: string;
+    amount: number;
+    currency: string;
+    status: string;
+    method: string;
+    paidAt: string;
+    providerPaymentId: string;
+    orderId: string;
+    refId: string;
+}
+
+/** What the PDF is printed from: the payment row plus the names around it. */
+export interface PaymentReceipt {
+    payment: Payment;
+    platform: string;
+    college: { name: string; logoUrl: string } | null;
+    payer: { name: string; email: string };
+    amountInWords: string;
+    paidAtLabel: string;
+    methodLabel: string;
+    footer: string;
+}
+
 export interface AppNotification {
     id: string;
     title: string;
@@ -74,6 +102,16 @@ export interface PublicMentorSlot { id: string; startsAt: string; minutes: numbe
 export interface PublicMentor {
     id: string; name: string; expertise: string[]; ratePerSession: number; bio: string; slots: PublicMentorSlot[];
     photoUrl?: string | null;
+}
+
+export interface MotivationMilestone { id: string; label: string; done: boolean; detail: string }
+export interface Motivation {
+    role: string;
+    headline: string;
+    line: string;
+    progress: { done: number; total: number; pct: number };
+    next: MotivationMilestone | null;
+    milestones: MotivationMilestone[];
 }
 
 export interface MentorSlot { id: string; startsAt: string; minutes: number; booked?: boolean }
@@ -220,6 +258,16 @@ export class ApiService {
     markNotificationsRead(ids?: string[]): Observable<{ ok: boolean; changed: number; unread: number }> {
         return this.post('/notifications/read', ids && ids.length ? { ids } : {});
     }
+    clearNotification(id: string): Observable<{ ok: boolean; removed: number; unread: number }> {
+        return this.http.delete<{ ok: boolean; removed: number; unread: number }>(this.base + `/notifications/${id}`);
+    }
+    clearAllNotifications(): Observable<{ ok: boolean; cleared: number; unread: number }> {
+        return this.http.delete<{ ok: boolean; cleared: number; unread: number }>(this.base + '/notifications');
+    }
+
+    // payments: the caller's own paid rows, and the receipt behind each slip
+    payments(): Observable<{ payments: Payment[]; total: number }> { return this.get('/payments'); }
+    paymentReceipt(id: string): Observable<{ receipt: PaymentReceipt }> { return this.get(`/payments/${id}/receipt`); }
 
     // announcements: what the bell carries, plus the college's own
     userAnnouncements(): Observable<{ announcements: CollegeAnnouncement[] }> { return this.get('/announcements'); }
@@ -316,6 +364,9 @@ export class ApiService {
     deletePhoto(): Observable<{ user: User }> {
         return this.http.delete<{ user: User }>(this.base + '/me/photo');
     }
+    /** What this role has achieved so far and the next reachable step. */
+    motivation(): Observable<Motivation> { return this.get('/motivation'); }
+
     // The health payload carries modes only; no address, host or cloud name is served.
     health(): Observable<{ ok: boolean; resumes: { mode: string } }> {
         return this.http.get<{ ok: boolean; resumes: { mode: string } }>('/api/health');
@@ -345,7 +396,7 @@ export class ApiService {
 
     // tenant settings
     tenant(): Observable<{ tenant: Tenant; usage: TenantUsage }> { return this.get('/tenant'); }
-    activateOwnPlan(planId: string): Observable<{ subscription: Subscription; usage: TenantUsage }> { return this.post('/tenant/subscription', { planId }); }
+    activateOwnPlan(planId: string): Observable<{ subscription: Subscription; usage: TenantUsage; payment: Payment }> { return this.post('/tenant/subscription', { planId }); }
     saveSettings(body: unknown): Observable<{ tenant: Tenant }> { return this.patch('/tenants/settings', body); }
     /** Name, city, domain and branding: the college's own profile. */
     updateCollegeProfile(body: {
@@ -432,7 +483,7 @@ export class ApiService {
     // drive credits
     credits(): Observable<RecruiterCredits> { return this.get('/recruiter/credits'); }
     unlockShortlist(driveId: string): Observable<{ balance: number; unlockedDriveIds: string[] }> { return this.post('/recruiter/credits/unlock', { driveId }); }
-    topUp(packId: string): Observable<{ balance: number; message: string }> { return this.post('/recruiter/credits/topup', { packId }); }
+    topUp(packId: string): Observable<{ balance: number; message: string; payment: Payment }> { return this.post('/recruiter/credits/topup', { packId }); }
 
     mentors(): Observable<{ mentors: MentorCard[]; simulated: boolean; commissionPct: number; graceMinutes: number }> { return this.get('/mentors'); }
     mentorMe(): Observable<{ mentor: MentorCard; bookings: Booking[]; payouts: { balance: number; released: number; simulated: boolean; commissionPct: number } }> {
@@ -441,7 +492,7 @@ export class ApiService {
     addSlot(body: { startsAt: string; minutes: number }): Observable<{ slot: { id: string; startsAt: string; minutes: number }; mentor: MentorCard }> {
         return this.post('/mentors/me/slots', body);
     }
-    bookMentor(body: { mentorId: string; slotId: string; note?: string }): Observable<{ booking: Booking; simulated: boolean }> {
+    bookMentor(body: { mentorId: string; slotId: string; note?: string }): Observable<{ booking: Booking; simulated: boolean; payment: Payment }> {
         return this.post('/mentors/bookings', body);
     }
     myBookings(): Observable<{ bookings: Booking[] }> { return this.get('/mentors/bookings'); }

@@ -8,11 +8,12 @@ import { normalizeEmail } from '../../core/email';
 import { Plan, Tenant, homeFor } from '../../core/models';
 import { CollegeOption } from '../../core/api.service';
 import { IconComponent } from '../../core/icon.component';
+import { BusyDirective } from '../../core/busy.directive';
 import { CodeStepComponent } from '../../core/code-step.component';
 
 @Component({
     selector: 'app-register',
-    imports: [FormsModule, RouterLink, IconComponent, CodeStepComponent],
+    imports: [FormsModule, RouterLink, IconComponent, CodeStepComponent, BusyDirective],
     template: `
         <div [class.login-wrap]="!embedded">
             @if (!embedded) {
@@ -114,7 +115,7 @@ import { CodeStepComponent } from '../../core/code-step.component';
                     <div class="notice accent" style="margin-bottom: 14px">
                         Every new college starts on the 30-day free trial with its own isolated data. The plan you pick is what the platform admin activates when the trial ends.
                     </div>
-                    <button type="button" class="btn block" [disabled]="busy()" (click)="submitCollege()"><app-icon name="add"></app-icon>{{ busy() ? 'Creating college...' : 'Create college account' }}</button>
+                    <button type="button" class="btn block" [appBusy]="busy()" (click)="submitCollege()"><app-icon name="add"></app-icon>{{ busy() ? 'Creating college...' : 'Create college account' }}</button>
                 } @else if (mode() === 'recruiter') {
                     <div class="row">
                         <div class="field"><label class="label">Company name</label><input class="input" [(ngModel)]="recruiter.companyName" name="rcompany" placeholder="Brightline Retail" /></div>
@@ -143,7 +144,7 @@ import { CodeStepComponent } from '../../core/code-step.component';
                             {{ recruiter.tenantIds.length }} selected. Each college's placement officer approves you separately; you can post drives only where you are approved.
                         </p>
                     </div>
-                    <button type="button" class="btn block" [disabled]="busy()" (click)="submitRecruiter()"><app-icon name="add"></app-icon>{{ busy() ? 'Creating account...' : 'Create recruiter account' }}</button>
+                    <button type="button" class="btn block" [appBusy]="busy()" (click)="submitRecruiter()"><app-icon name="add"></app-icon>{{ busy() ? 'Creating account...' : 'Create recruiter account' }}</button>
                 } @else if (mode() === 'mentor') {
                     @if (waiting()) {
                         <div class="notice accent" style="margin-bottom: 14px">
@@ -184,7 +185,7 @@ import { CodeStepComponent } from '../../core/code-step.component';
                         <div class="notice accent" style="margin-bottom: 14px">
                             New mentors are reviewed by the platform administrator before they are listed. Sessions are paid in simulated escrow: no money moves in this build.
                         </div>
-                        <button type="button" class="btn block" [disabled]="busy()" (click)="submitMentor()"><app-icon name="add"></app-icon>{{ busy() ? 'Sending application...' : 'Apply to mentor' }}</button>
+                        <button type="button" class="btn block" [appBusy]="busy()" (click)="submitMentor()"><app-icon name="add"></app-icon>{{ busy() ? 'Sending application...' : 'Apply to mentor' }}</button>
                     }
                 } @else if (!verifyFor()) {
                     <div class="field">
@@ -216,7 +217,7 @@ import { CodeStepComponent } from '../../core/code-step.component';
                         </div>
                         <div class="field"><label class="label">Password</label><input class="input" type="password" [(ngModel)]="student.password" name="spass" placeholder="At least 6 characters" /></div>
                     </div>
-                    <button type="button" class="btn block" [disabled]="busy()" (click)="submitStudent()"><app-icon name="add"></app-icon>{{ busy() ? 'Creating account...' : 'Create student account' }}</button>
+                    <button type="button" class="btn block" [appBusy]="busy()" (click)="submitStudent()"><app-icon name="add"></app-icon>{{ busy() ? 'Creating account...' : 'Create student account' }}</button>
                 }
 
                 <p class="tiny muted" style="margin-top: 14px">

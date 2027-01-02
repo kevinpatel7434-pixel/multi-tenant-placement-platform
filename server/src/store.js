@@ -25,6 +25,7 @@ export const db = {
   creditUnlocks: [], // one row per company + drive whose shortlist a credit unlocked
   creditLedger: [], // every credit movement with the balance it left behind
   notifications: [], // one row per user-facing notification, newest last
+  payments: [], // one row per successful payment, the source of every receipt
   assessments: new Map(), // token -> { id, userId, skillId, startedAt, expiresAt, issued }
   lastPicks: new Map(), // 'userId:skillId' -> the question indexes of that student's last paper
   attempts: [], // finished assessment attempts, newest last

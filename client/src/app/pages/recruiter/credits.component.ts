@@ -1,6 +1,9 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ApiService, RecruiterCredits, errorText } from '../../core/api.service';
+import { ApiService, Payment, RecruiterCredits, errorText } from '../../core/api.service';
+import { PaymentSuccessComponent } from '../../core/payment-success.component';
+import { PaymentsListComponent } from '../../core/payments-list.component';
+import { BusyDirective } from '../../core/busy.directive';
 import { IconComponent } from '../../core/icon.component';
 
 /**
@@ -10,7 +13,7 @@ import { IconComponent } from '../../core/icon.component';
  */
 @Component({
     selector: 'app-recruiter-credits',
-    imports: [FormsModule, IconComponent],
+    imports: [FormsModule, IconComponent, PaymentSuccessComponent, PaymentsListComponent, BusyDirective],
     template: `
         <div class="page-head">
             <div>
@@ -24,6 +27,7 @@ import { IconComponent } from '../../core/icon.component';
 
         @if (error()) { <div class="notice bad" style="margin-bottom: 14px">{{ error() }}</div> }
         @if (message()) { <div class="notice ok" style="margin-bottom: 14px">{{ message() }}</div> }
+        <app-payment-success [payment]="payment()" />
 
         @if (data(); as d) {
             <div class="grid g4" style="margin-bottom: 14px">
@@ -145,9 +149,12 @@ import { IconComponent } from '../../core/icon.component';
         } @else if (!error()) {
             <div class="empty">Loading your credit balance...</div>
         }
+
+        <app-payments-list [newPayment]="payment()" />
     `,
 })
 export class RecruiterCreditsComponent implements OnInit {
+    readonly payment = signal<Payment | null>(null);
     private readonly api = inject(ApiService);
     readonly data = signal<RecruiterCredits | null>(null);
     readonly error = signal('');
@@ -168,7 +175,7 @@ export class RecruiterCreditsComponent implements OnInit {
         this.busy.set(true);
         this.error.set('');
         this.api.topUp(packId).subscribe({
-            next: (res) => { this.busy.set(false); this.message.set(res.message); this.load(); },
+            next: (res) => { this.busy.set(false); this.payment.set(res.payment || null); this.message.set(res.message); this.load(); },
             error: (err) => { this.busy.set(false); this.error.set(errorText(err)); },
         });
     }

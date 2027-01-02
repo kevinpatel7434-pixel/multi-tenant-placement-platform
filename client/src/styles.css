@@ -4230,3 +4230,103 @@ button.resume-open {
     text-decoration: underline;
     text-underline-offset: 2px;
 }
+
+/* -------------------------------------------------- clearing notifications
+   Kevin, Jan 2, 2027: a row should be clearable on its own, and the header should be able to
+   clear the lot behind a confirm. Reading and clearing stay separate actions, so "Mark all
+   read" still keeps every row where it is. The row is a div now because the open target and
+   the clear target are two buttons and a button cannot hold another one. */
+.bell-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.bell-panel .btn.bell-clear-all { color: var(--cpp-ink-2); }
+.bell-item { padding: 0; gap: 0; align-items: stretch; cursor: default; }
+.bell-open {
+  display: flex; gap: 10px; flex: 1 1 auto; min-width: 0;
+  align-items: flex-start; text-align: left;
+  padding: 11px 4px 11px 14px;
+  border: 0; background: transparent; cursor: pointer; color: inherit; font: inherit;
+}
+.bell-clear {
+  flex: 0 0 auto; align-self: flex-start;
+  width: 30px; height: 30px; margin: 6px 6px 0 0;
+  display: grid; place-items: center;
+  border: 0; border-radius: 9px;
+  background: transparent; color: var(--cpp-ink-3);
+  cursor: pointer; opacity: .7;
+  transition: opacity .16s ease, background .16s ease, color .16s ease;
+}
+.bell-clear app-icon { width: 15px; height: 15px; }
+/* the clear control is always there, just quiet, and comes forward on hover or keyboard focus.
+   Hiding it until hover would take it away entirely on a touch screen or a hybrid laptop. */
+.bell-item:hover .bell-clear,
+.bell-item:focus-within .bell-clear { opacity: 1; }
+.bell-clear:hover { background: color-mix(in srgb, #d93025 12%, transparent); color: #c0322a; }
+[data-theme="dark"] .bell-clear:hover { background: rgba(255, 255, 255, .1); color: #ff9a90; }
+@media (hover: none) { .bell-clear { opacity: 1; } }
+.bell-empty { display: flex; flex-direction: column; gap: 4px; padding: 22px 16px 24px; }
+.bell-empty strong { font-size: 13.5px; color: var(--cpp-ink); }
+.bell-empty span { font-size: 12.5px; color: var(--cpp-ink-3); }
+.bell-confirm { display: flex; flex-direction: column; gap: 8px; padding: 16px 14px 18px; }
+.bell-confirm strong { font-size: 14px; }
+.bell-confirm p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--cpp-ink-2); }
+.bell-confirm-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
+.bell-panel .btn.bell-danger {
+  background: #d93025; border: 1px solid #d93025; color: #fff; font-weight: 700;
+}
+.bell-panel .btn.bell-danger:hover { background: #b7261d; border-color: #b7261d; color: #fff; }
+@media (max-width: 860px) {
+  .bell-item { padding: 0; }
+  .bell-open { padding: 12px 2px 12px 14px; }
+  .bell-clear { width: 36px; height: 36px; margin: 8px 6px 0 0; opacity: 1; border-radius: 10px; }
+  .bell-clear app-icon { width: 16px; height: 16px; }
+  .bell-head { align-items: flex-start; }
+  .bell-actions { flex: 0 0 auto; gap: 6px; }
+  .bell-panel .bell-actions .btn { min-height: 32px; padding: 0 11px; font-size: 12px; }
+  .bell-confirm { padding: 14px 14px 16px; }
+  .bell-confirm-actions { justify-content: stretch; }
+  .bell-confirm-actions .btn { flex: 1 1 0; justify-content: center; }
+}
+
+/* the header carries two actions now, so it gets room: a wider panel on desktop, tighter
+   pills, and a header that wraps as a whole instead of squeezing the actions onto two lines */
+.bell-panel { width: min(384px, 92vw); }
+.bell-head { flex-wrap: wrap; row-gap: 8px; }
+.bell-actions { flex-wrap: nowrap; }
+.bell-head .btn.ghost.sm {
+  min-height: 30px; padding: 0 10px; font-size: 12px; border-radius: 999px; white-space: nowrap;
+}
+@media (max-width: 860px) {
+  .bell-panel { max-height: calc(100dvh - 88px); }
+  .bell-head .btn.ghost.sm { min-height: 32px; padding: 0 11px; font-size: 12px; }
+}
+
+/* ---------------------------------------------------------------------------
+   Waiting states: the button spinner, and the loader's own pieces. The page
+   loader and the skeletons carry their styles in their components; this is the
+   part that has to reach buttons written anywhere in the app.
+   --------------------------------------------------------------------------- */
+.btn.is-busy { position: relative; cursor: progress; }
+.btn.is-busy::before {
+    content: ''; width: 12px; height: 12px; flex: 0 0 auto; border-radius: 50%;
+    border: 2px solid currentColor; border-right-color: transparent;
+    animation: btnSpin .7s linear infinite;
+}
+.btn.is-busy:disabled { opacity: .8; }
+@keyframes btnSpin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+    .btn.is-busy::before { animation: none; border-right-color: currentColor; border-top-color: transparent; }
+}
+
+/* ---------------------------------------- phone: the avatar and greeting open the profile
+   The name beside the theme button is the only way into the profile page on desktop, and
+   that chip is hidden on a phone, so the phone header's avatar carries the same link. */
+a.mob-head { text-decoration: none; color: inherit; -webkit-tap-highlight-color: transparent; border-radius: 14px; }
+.mob-head-go { display: none; }
+@media (max-width: 860px) {
+  .topbar a.mob-head {
+    display: flex; align-items: center; gap: 10px; flex: 1 1 auto; min-width: 0;
+    min-height: 44px; padding: 2px 8px 2px 2px; cursor: pointer;
+  }
+  .topbar a.mob-head:active { background: var(--cpp-surface-2); }
+  .topbar a.mob-head:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--cpp-accent-soft); }
+  .mob-head-go { display: block; width: 15px; height: 15px; flex: 0 0 auto; color: var(--cpp-ink-3); opacity: .65; }
+}

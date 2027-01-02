@@ -5,6 +5,7 @@ import { ApiService, errorText } from '../../core/api.service';
 import { Application } from '../../core/models';
 import { IconComponent } from '../../core/icon.component';
 import { CandidateRecordComponent } from '../../core/candidate-record.component';
+import { SkeletonComponent } from '../../core/skeleton.component';
 import { MORPH_MS, morphAction } from '../../core/micro';
 
 const COLUMNS = [
@@ -20,7 +21,7 @@ const COLUMNS = [
 
 @Component({
     selector: 'app-recruiter-pipeline',
-    imports: [FormsModule, IconComponent, CandidateRecordComponent],
+    imports: [FormsModule, IconComponent, CandidateRecordComponent, SkeletonComponent],
     template: `
         <div class="page-head">
             <div>
@@ -106,7 +107,13 @@ const COLUMNS = [
                                     <td><button type="button" class="btn sm subtle" (click)="record.set(app)">View</button></td>
                                 </tr>
                             } @empty {
-                                <tr><td colspan="9" class="empty">No candidates match these filters.</td></tr>
+                                <tr><td colspan="9">
+                                    @if (loading()) {
+                                        <app-skeleton kind="lines" [rows]="6" />
+                                    } @else {
+                                        <div class="empty">No candidates match these filters.</div>
+                                    }
+                                </td></tr>
                             }
                         </tbody>
                     </table>
@@ -268,6 +275,7 @@ export class RecruiterPipelineComponent implements OnInit {
     private readonly route = inject(ActivatedRoute);
     slot = '';
     interviewer = '';
+    readonly loading = signal(true);
     score = 80;
     feedback = '';
 
@@ -278,13 +286,15 @@ export class RecruiterPipelineComponent implements OnInit {
     }
 
     load(): void {
+        this.loading.set(true);
         this.api.applications().subscribe({
             next: (res) => {
                 this.apps.set(res.applications);
+                this.loading.set(false);
                 const validIds = new Set(res.applications.map((app) => app.id));
                 this.selectedIds.set(this.selectedIds().filter((id) => validIds.has(id)));
             },
-            error: (err) => this.error.set(errorText(err)),
+            error: (err) => { this.loading.set(false); this.error.set(errorText(err)); },
         });
     }
 

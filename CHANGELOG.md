@@ -2,6 +2,127 @@
 
 One entry per pass. Newest first. Each entry says what changed in the app and what changed in the docs.
 
+## 2027-01-02 (phone: the profile page is reachable)
+
+App
+- **Profile from the phone header.** The avatar and "Hello, <name>" in the phone header were plain text:
+  the only link to a profile page was the name chip beside the theme button, and that chip is hidden
+  below 860px, so on a phone there was no way into the profile at all. The header block is now a link to
+  the role's profile page (`/student/profile`, `/tpo/profile`, `/recruiter/profile`, `/mentor/profile`,
+  `/admin/profile`), 44px tall, with a small arrow so it reads as tappable.
+- **Profile row in the drawer.** The phone menu now carries a Profile row above Assistant, for anyone who
+  looks for it there instead of in the header.
+
+Docs
+- README section 18 records where the profile page is reached from, on desktop and on a phone.
+- This entry.
+
+## 2027-01-02 (waiting states: loader, skeletons, button spinners)
+
+App
+- **A boot screen from the first paint.** `index.html` carries the brand mark inline (three steps rising
+  to a graduation cap, in the app's colours) with its own CSS, so a reload shows the mark instead of a
+  blank page before any script runs. Angular replaces it the moment the app mounts. The saved theme is
+  read in a tiny inline script before paint, so a dark-mode reload no longer flashes white.
+- **A page loader for route changes.** `app-brand-loader` is a full-screen overlay on the page background
+  (not a white flash) with the same mark, the wordmark, a status line and a thin progress bar. It is up
+  while the next page's code and its first data arrive, and it waits 180ms before appearing so a fast
+  page never blinks, then stays at least 420ms so it never flashes for a frame.
+- **Skeletons instead of blank space.** `app-skeleton` draws the shape of what is coming, in five kinds
+  (rows, table, cards, dashboard, lines). Wired into the student dashboard, the student job board, My
+  applications, the recruiter pipeline table and the notification panel: the real layout appears in
+  place, with no jump when the data lands. Shimmer in light and dark; with `prefers-reduced-motion` the
+  blocks sit still.
+- **Button spinners.** A small `[appBusy]` directive puts a spinner inside the button, disables it and
+  sets `aria-busy` while its request is out, so a second click cannot send the same thing twice. On
+  Sign in, the four register buttons, Save profile, the resume upload buttons, Book a mentor slot,
+  Activate plan, Unlock shortlist and Clear all notifications.
+
+Docs
+- README section 17 documents the three waiting states and the two timing rules.
+- This entry.
+
+## 2027-01-02 (payment slips)
+
+App
+- **A slip after every successful payment.** The mentor booking, recruiter credit and college plan
+  pages now show a green **Payment successful** card as soon as the payment goes through, with the
+  title, the amount, the paid-on time and a **Download slip** button. On a phone the button takes the
+  full width under the text.
+- **A Payments card** sits at the bottom of those three pages: every paid row on the account, newest
+  first, with the count and total, the amount, the time and a **Download slip** per row. The payment
+  just made joins the list immediately instead of waiting for a reload. With nothing paid yet it says
+  so in one line.
+- **The slip itself** is an A4 PDF drawn with jsPDF from the server's receipt body: accent bar, platform
+  name, college name when there is one, "PAYMENT RECEIPT" and the payment id, the amount with the amount
+  in words under it, then Paid for, Details, Paid on (IST), Payment ID, Order ID, Payer, Email, Method
+  and Status, and the footer "This is a computer generated receipt." It saves as
+  `receipt-<paymentId>.pdf`. Dark mode and phone width were checked on the card and the list; the PDF is
+  the same on any theme.
+
+Server
+- `payments` collection and repository table.
+- `recordPayment()` writes the row, `receiptOf()` shapes the receipt body (amount in words with Indian
+  grouping, IST paid-on label, method label, footer) and `paymentCard()` shapes the row the pages render.
+  Mentor booking, credit top-up and both plan-activation routes record and return their payment.
+- `GET /api/v1/payments` returns the caller's own paid rows with the total.
+  `GET /api/v1/payments/:id/receipt` returns one receipt and 404s on anyone else's payment id.
+
+Docs
+- README section 16 gains "Payment slips": the three pay points, both endpoints, what the slip carries
+  and the simulated-until-Razorpay state.
+- This entry.
+
+## 2027-01-02 (climb illustration withdrawn)
+
+The staircase card that briefly sat in the student dashboard's right column is gone at Kevin's
+request: component, import and placement all removed, and the right column is back to its plain
+layout with no placeholder. Nothing else changed.
+
+## 2027-01-02 (clearing notifications)
+
+App
+- Every notification row carries its own clear button. On a pointer device it sits at 70% strength
+  and comes forward on hover or keyboard focus; on a phone it is a 36px target that is always
+  visible, because a hover-only control disappears on touch.
+- The panel header has **Clear all** next to **Mark all read**, and it asks first: "Clear all 3
+  notifications?" with Cancel and a red confirm. Marking read never deletes anything, and the
+  confirm copy says so.
+- Both actions return the fresh unread count, so the badge updates on the spot, and the removal is
+  written to the store, so a reload does not bring the rows back.
+- Empty panel: "No notifications" and one line saying everything is caught up.
+- The header no longer wraps its two actions onto separate lines: the panel is 384px on desktop and
+  the header pills are tighter. At phone width both actions sit on one line with the title.
+
+Server
+- `DELETE /api/v1/notifications/:id` removes one of the caller's notifications and returns the new
+  unread count; `DELETE /api/v1/notifications` removes all of the caller's own.
+
+Docs
+- README section 16 now separates reading from clearing and documents both endpoints.
+- This entry.
+
+## 2027-01-02 (a reason to come back, on every dashboard)
+
+App
+- **A progress card on each role's dashboard.** `GET /api/v1/motivation` reads the store and returns
+  what this person has already done plus the next reachable step, and `app-motivation` draws it: a
+  progress ring, a headline that changes with the numbers, one short line, the next milestone, and
+  the milestone chips themselves (earned ones filled with a tick, the rest pale and dashed).
+- Student: profile completeness, resume on file, first verified skill, aptitude cleared, first
+  application, first offer. Recruiter: first role posted, first candidate, first shortlist unlocked,
+  ten candidates, first hire. TPO: first student placed, ten placed, five drives open, marksheet
+  queue clear, 25 verified badges. Mentor: listed, first session, five sessions, rating 4.5 or
+  better, ten sessions. Super admin: first college, 100 students, 10 drives, 100 applications, five
+  colleges live.
+- Every figure is counted from the database; a milestone the store cannot measure is not on the card
+  rather than being invented. The card sits on the dashboard only (the admin platform page keeps its
+  management tables), and it is styled with the same glass surface, accent ring and two-tone icons as
+  the rest of the app, in light and dark, and stacks cleanly at phone width.
+
+Docs
+- This entry.
+
 ## 2027-01-02 (super admin: the figures belong to the dashboard)
 
 App

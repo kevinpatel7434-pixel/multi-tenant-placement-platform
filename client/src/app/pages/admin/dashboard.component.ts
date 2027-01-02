@@ -5,11 +5,12 @@ import { filter } from 'rxjs';
 import { AdminCompanyRow, AdminDriveRow, AdminUserRow, Announcement, ApiService, AssessmentSettings, errorText } from '../../core/api.service';
 import { AdminOverview } from '../../core/models';
 import { IconComponent } from '../../core/icon.component';
+import { MotivationComponent } from '../../core/motivation.component';
 import { BarChartComponent, BarPoint, DonutComponent } from '../../core/charts';
 
 @Component({
     selector: 'app-admin-dashboard',
-    imports: [FormsModule, RouterLink, IconComponent, BarChartComponent, DonutComponent],
+    imports: [FormsModule, RouterLink, IconComponent, BarChartComponent, DonutComponent, MotivationComponent],
     template: `
         <div class="page-head">
             <div>
@@ -23,6 +24,10 @@ import { BarChartComponent, BarPoint, DonutComponent } from '../../core/charts';
                 <a class="btn" routerLink="/admin/tenants"><app-icon name="colleges"></app-icon>Manage colleges</a>
             </div>
         </div>
+
+        @if (!platform()) {
+            <app-motivation />
+        }
 
         @if (error()) { <div class="notice bad">{{ error() }}</div> }
         @if (message()) { <div class="notice ok">{{ message() }}</div> }
